@@ -60,6 +60,7 @@ export class RbacController {
   @Get('designations/:id')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOkResponse({ type: DesignationResponseDto })
+  @ApiOperation({ summary: 'Get one designation with its permission keys' })
   get(@CurrentUser() actor: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.designations.get(actor, id);
   }
@@ -103,6 +104,7 @@ export class RbacController {
   @Patch('designations/:id/reactivate')
   @Roles(UserRole.SUPER_ADMIN)
   @ApiOkResponse({ type: DesignationResponseDto })
+  @ApiOperation({ summary: 'Reactivate a designation' })
   reactivate(@CurrentUser() actor: AuthenticatedUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.designations.reactivate(actor, id);
   }

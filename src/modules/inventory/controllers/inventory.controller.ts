@@ -37,12 +37,14 @@ export class InventoryController {
 
   @Get('inventory/categories')
   @RequirePermission('inventory.view')
+  @ApiOperation({ summary: 'Inventory categories' })
   listCategories(@CurrentTemple() ctx: TempleContext, @Query() query: ListCategoriesQueryDto) {
     return this.inventory.listCategories(ctx, query);
   }
 
   @Post('inventory/categories')
   @RequirePermission('inventory.manage')
+  @ApiOperation({ summary: 'Create an inventory category' })
   createCategory(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -53,6 +55,7 @@ export class InventoryController {
 
   @Patch('inventory/categories/:id')
   @RequirePermission('inventory.manage')
+  @ApiOperation({ summary: 'Rename or deactivate an inventory category' })
   updateCategory(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -119,18 +122,21 @@ export class InventoryController {
 
   @Get('vendors')
   @RequirePermission('purchase.view')
+  @ApiOperation({ summary: 'Vendors (filters: q, isActive)' })
   listVendors(@CurrentTemple() ctx: TempleContext, @Query() query: ListVendorsQueryDto) {
     return this.purchases.listVendors(ctx, query);
   }
 
   @Get('vendors/:vendorId')
   @RequirePermission('purchase.view')
+  @ApiOperation({ summary: 'One vendor' })
   getVendor(@CurrentTemple() ctx: TempleContext, @Param('vendorId', ParseUUIDPipe) vendorId: string) {
     return this.purchases.getVendor(ctx, vendorId);
   }
 
   @Post('vendors')
   @RequirePermission('vendor.manage')
+  @ApiOperation({ summary: 'Add a vendor' })
   createVendor(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -141,6 +147,7 @@ export class InventoryController {
 
   @Patch('vendors/:vendorId')
   @RequirePermission('vendor.manage')
+  @ApiOperation({ summary: 'Edit or deactivate a vendor' })
   updateVendor(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -170,6 +177,7 @@ export class InventoryController {
 
   @Get('purchases/:purchaseId')
   @RequirePermission('purchase.view')
+  @ApiOperation({ summary: 'One purchase with its lines and stock movements' })
   getPurchase(@CurrentTemple() ctx: TempleContext, @Param('purchaseId', ParseUUIDPipe) purchaseId: string) {
     return this.purchases.getPurchase(ctx, purchaseId);
   }

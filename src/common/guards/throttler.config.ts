@@ -6,6 +6,7 @@ const HOUR = 60 * MINUTE;
 /** Global limit: 100 requests per minute per IP (§12.1). In-memory store (single instance). */
 export const throttlerOptions: ThrottlerModuleOptions = {
   throttlers: [{ name: 'default', ttl: MINUTE, limit: 100 }],
+  errorMessage: 'Too many requests; please try again later',
   // e2e tests and load tests can switch throttling off.
   skipIf: () => process.env.THROTTLE_DISABLED === 'true',
 };

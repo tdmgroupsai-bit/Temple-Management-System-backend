@@ -31,6 +31,7 @@ export class EventsController {
 
   @Get(':eventId')
   @RequirePermission('event.view')
+  @ApiOperation({ summary: 'One event with its registration count' })
   get(@CurrentTemple() ctx: TempleContext, @Param('eventId', ParseUUIDPipe) eventId: string) {
     return this.events.get(ctx, eventId);
   }
@@ -44,6 +45,7 @@ export class EventsController {
 
   @Patch(':eventId')
   @RequirePermission('event.manage')
+  @ApiOperation({ summary: 'Edit an event (the slug stays fixed)' })
   update(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -55,6 +57,7 @@ export class EventsController {
 
   @Patch(':eventId/publish')
   @RequirePermission('event.manage')
+  @ApiOperation({ summary: 'Show the event on the public website' })
   publish(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -65,6 +68,7 @@ export class EventsController {
 
   @Patch(':eventId/unpublish')
   @RequirePermission('event.manage')
+  @ApiOperation({ summary: 'Hide the event from the public website' })
   unpublish(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -86,6 +90,7 @@ export class EventsController {
 
   @Patch(':eventId/registrations/:regId')
   @RequirePermission('event.registrations.manage')
+  @ApiOperation({ summary: 'Set a registration to REGISTERED, CANCELLED or ATTENDED' })
   updateRegistration(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,

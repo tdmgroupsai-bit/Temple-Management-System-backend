@@ -26,12 +26,14 @@ export class ExpensesController {
 
   @Get('expense-categories')
   @RequirePermission('expense.view')
+  @ApiOperation({ summary: 'Expense categories' })
   listCategories(@CurrentTemple() ctx: TempleContext, @Query() query: ListExpenseCategoriesQueryDto) {
     return this.expenses.listCategories(ctx, query);
   }
 
   @Post('expense-categories')
   @RequirePermission('temple.update')
+  @ApiOperation({ summary: 'Create an expense category' })
   createCategory(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -42,6 +44,7 @@ export class ExpensesController {
 
   @Patch('expense-categories/:id')
   @RequirePermission('temple.update')
+  @ApiOperation({ summary: 'Rename or deactivate an expense category' })
   updateCategory(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -71,6 +74,7 @@ export class ExpensesController {
 
   @Get('expenses/:expenseId')
   @RequireAnyPermission('expense.view', 'expense.create')
+  @ApiOperation({ summary: 'One expense (own, or any with expense.view)' })
   get(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,

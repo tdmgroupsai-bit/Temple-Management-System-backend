@@ -330,3 +330,40 @@ Postgres 16 container.
 76. **Audit log listing.** `/audit-logs` is for the Super Admin (own organisation, optional
     `templeId`); `/temples/:id/audit-logs` needs `audit.view`. Rows include the actor's name and
     role and the temple.
+
+---
+
+## Stage 8: seed, tests, docs
+
+77. **Seed.** `prisma/seed.ts` is idempotent: every record is looked up by a natural key (slug, email,
+    phone, name, bill number) and created only when missing, so a second run changes nothing and
+    never overwrites edits made through the API. It runs with `ts-node` (`npm run prisma:seed`, and
+    automatically after `prisma migrate reset`). Beyond §13 it adds small extras so screens are not
+    empty: contact details, Rahul as an active volunteer of Temple 1, one attendance record, and
+    salary and shift details for the seeded staff.
+78. **Starter designations for every organisation.** §6.5 calls the 8 presets "starter" designations,
+    so `POST /platform/organizations` creates them for each new organisation (same helper as the
+    seed). Without this a new client would start with no staff titles at all.
+79. **Test layout.** `npm test` runs the unit tests (`test/unit`, no database) and then the e2e tests
+    (`test/e2e`, Jest + supertest against `jain_temple_test`, which is rebuilt from the migrations
+    and seeded once per run; `TEST_DATABASE_URL` overrides the address). Three e2e files:
+    `scenarios` (the 11 scenarios of §14, job idempotency and the secret-key scan), `tour` (a broad
+    flow through every module) and `coverage` (the remaining endpoints). Together they call all 196
+    routes successfully at least once, and every recorded response is scanned for secret keys.
+    `@nestjs/testing` was added as a dev dependency. Throttling is switched off in e2e
+    (`THROTTLE_DISABLED=true`), so the rate limits are not covered by automated tests; they were
+    checked by hand on a running server (login: 429 from the 21st call in a minute; pledges: 429
+    from the 6th in an hour).
+80. **`docs/API.md` is generated**, not typed by hand: route list, summaries and request fields come
+    from the Swagger document, access rules from the route decorators, and the example requests and
+    responses are real exchanges recorded from the e2e run on the seed data. Notes and error-code
+    wording are hand-written. After changing endpoints, update the file by hand or regenerate it
+    the same way.
+81. **Swagger coverage.** Every route has a tag, a summary, bearer auth and documented request DTOs
+    with examples. Response DTO classes exist only for auth, files, notifications and designations;
+    the other response shapes are documented by the real examples in `docs/API.md`. Writing a
+    response class for all 196 routes was judged not worth the duplication in Phase 1.
+82. **Bracket notation in §10.** `GET / POST / PATCH …/x[/:id]` is read as: GET the list, POST to
+    create, PATCH one. A single-record GET exists where a detail screen needs it (vendors, halls,
+    purchases, assets, expenses, events, campaigns, staff, designations), not for small lookup lists
+    (categories, slots, shifts).

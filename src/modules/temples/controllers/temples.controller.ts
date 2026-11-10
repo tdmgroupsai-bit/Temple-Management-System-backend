@@ -46,6 +46,7 @@ export class TemplesController {
 
   @Get(':templeId')
   @RequirePermission('temple.view')
+  @ApiOperation({ summary: 'Temple profile and settings' })
   get(@CurrentTemple() ctx: TempleContext) {
     return this.temples.get(ctx);
   }
@@ -59,24 +60,28 @@ export class TemplesController {
 
   @Patch(':templeId/publish')
   @RequirePermission('temple.update')
+  @ApiOperation({ summary: 'Show the temple on the public website' })
   publish(@CurrentUser() actor: AuthenticatedUser, @CurrentTemple() ctx: TempleContext) {
     return this.temples.setPublished(actor, ctx, true);
   }
 
   @Patch(':templeId/unpublish')
   @RequirePermission('temple.update')
+  @ApiOperation({ summary: 'Hide the temple from the public website' })
   unpublish(@CurrentUser() actor: AuthenticatedUser, @CurrentTemple() ctx: TempleContext) {
     return this.temples.setPublished(actor, ctx, false);
   }
 
   @Patch(':templeId/deactivate')
   @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Deactivate a temple (its staff lose access)' })
   async deactivate(@CurrentUser() actor: AuthenticatedUser, @Param('templeId') templeId: string) {
     return this.temples.setActive(actor, await this.access.resolve(actor, templeId, { requireAccess: false }), false);
   }
 
   @Patch(':templeId/reactivate')
   @Roles(UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Reactivate a temple (plan limit applies)' })
   async reactivate(@CurrentUser() actor: AuthenticatedUser, @Param('templeId') templeId: string) {
     return this.temples.setActive(actor, await this.access.resolve(actor, templeId, { requireAccess: false }), true);
   }
@@ -94,6 +99,7 @@ export class TemplesController {
 
   @Delete(':templeId/images/:imageId')
   @RequirePermission('temple.update')
+  @ApiOperation({ summary: 'Remove a gallery image' })
   removeImage(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -104,6 +110,7 @@ export class TemplesController {
 
   @Get(':templeId/admins')
   @RequirePermission('temple.view')
+  @ApiOperation({ summary: 'Active admins of the temple' })
   listAdmins(@CurrentTemple() ctx: TempleContext, @Query() query: PaginationQueryDto) {
     return this.temples.listAdmins(ctx, query);
   }

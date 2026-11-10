@@ -37,6 +37,7 @@ export class StaffController {
 
   @Get('staff/:memberId')
   @RequirePermission('staff.view')
+  @ApiOperation({ summary: 'One staff member (salary only with staff.manage)' })
   get(@CurrentTemple() ctx: TempleContext, @Param('memberId', ParseUUIDPipe) memberId: string) {
     return this.staff.get(ctx, memberId);
   }
@@ -66,6 +67,7 @@ export class StaffController {
 
   @Patch('staff/:memberId/reactivate')
   @RequirePermission('staff.manage')
+  @ApiOperation({ summary: 'Reactivate a staff membership and its user' })
   reactivate(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -76,12 +78,14 @@ export class StaffController {
 
   @Get('shifts')
   @RequirePermission('staff.view')
+  @ApiOperation({ summary: 'Shifts of the temple' })
   listShifts(@CurrentTemple() ctx: TempleContext, @Query() query: PaginationQueryDto) {
     return this.shifts.list(ctx, query);
   }
 
   @Post('shifts')
   @RequirePermission('shift.manage')
+  @ApiOperation({ summary: 'Create a shift (name unique per temple, HH:mm times)' })
   createShift(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -92,6 +96,7 @@ export class StaffController {
 
   @Patch('shifts/:shiftId')
   @RequirePermission('shift.manage')
+  @ApiOperation({ summary: 'Edit or deactivate a shift' })
   updateShift(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,

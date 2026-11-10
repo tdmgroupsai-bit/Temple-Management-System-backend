@@ -4,6 +4,7 @@ import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
 import { AppException } from '../../../common/errors/app.exception';
+import { createPresetDesignations } from '../../../common/permissions/designation-presets';
 import { ErrorCode } from '../../../common/errors/error-codes';
 import { paginate } from '../../../common/utils/pagination';
 import { sanitizeUser } from '../../../common/utils/sanitize-user';
@@ -65,6 +66,7 @@ export class PlatformOrganizationsService {
           createdById: actor.userId,
         },
       });
+      await createPresetDesignations(tx, organization.id);
       await this.audit.log(
         {
           action: 'organization.created',

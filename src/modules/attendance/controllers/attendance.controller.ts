@@ -35,6 +35,7 @@ export class TempleAttendanceController {
 
   @Get('attendance/settings')
   @RequirePermission('attendance.manage')
+  @ApiOperation({ summary: 'Attendance settings (the QR token is not included)' })
   getSettings(@CurrentTemple() ctx: TempleContext) {
     return this.attendance.getSettings(ctx);
   }
@@ -113,6 +114,7 @@ export class TempleAttendanceController {
 
   @Patch('leaves/:leaveId/approve')
   @RequirePermission('leave.approve')
+  @ApiOperation({ summary: 'Approve a leave (never your own); writes ON_LEAVE records' })
   approve(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -124,6 +126,7 @@ export class TempleAttendanceController {
 
   @Patch('leaves/:leaveId/reject')
   @RequirePermission('leave.approve')
+  @ApiOperation({ summary: 'Reject a leave with a reviewNote' })
   reject(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,

@@ -86,6 +86,7 @@ export class PublicController {
   }
 
   @Get('temples/:templeSlug/events/:eventSlug')
+  @ApiOperation({ summary: 'Event page with spots left' })
   event(
     @Param('orgSlug') orgSlug: string,
     @Param('templeSlug') templeSlug: string,

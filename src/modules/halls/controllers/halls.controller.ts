@@ -34,24 +34,28 @@ export class HallsController {
 
   @Get('halls')
   @RequirePermission('hall.booking.view')
+  @ApiOperation({ summary: 'Halls with their slots' })
   list(@CurrentTemple() ctx: TempleContext, @Query() query: ListHallsQueryDto) {
     return this.halls.list(ctx, query);
   }
 
   @Get('halls/:hallId')
   @RequirePermission('hall.booking.view')
+  @ApiOperation({ summary: 'One hall with its slots' })
   get(@CurrentTemple() ctx: TempleContext, @Param('hallId', ParseUUIDPipe) hallId: string) {
     return this.halls.getHall(ctx.temple.id, hallId);
   }
 
   @Post('halls')
   @RequirePermission('hall.manage')
+  @ApiOperation({ summary: 'Create a hall' })
   create(@CurrentUser() actor: AuthenticatedUser, @CurrentTemple() ctx: TempleContext, @Body() dto: CreateHallDto) {
     return this.halls.create(actor, ctx, dto);
   }
 
   @Patch('halls/:hallId')
   @RequirePermission('hall.manage')
+  @ApiOperation({ summary: 'Edit, deactivate or stop bookings for a hall' })
   update(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -63,6 +67,7 @@ export class HallsController {
 
   @Get('halls/:hallId/slots')
   @RequirePermission('hall.booking.view')
+  @ApiOperation({ summary: 'Slots of a hall' })
   listSlots(
     @CurrentTemple() ctx: TempleContext,
     @Param('hallId', ParseUUIDPipe) hallId: string,
@@ -73,6 +78,7 @@ export class HallsController {
 
   @Post('halls/:hallId/slots')
   @RequirePermission('hall.manage')
+  @ApiOperation({ summary: 'Add a bookable slot (HH:mm times)' })
   createSlot(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -84,6 +90,7 @@ export class HallsController {
 
   @Patch('halls/:hallId/slots/:slotId')
   @RequirePermission('hall.manage')
+  @ApiOperation({ summary: 'Edit or deactivate a slot' })
   updateSlot(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -140,6 +147,7 @@ export class HallsController {
 
   @Patch('hall-bookings/:bookingId/reject')
   @RequirePermission('hall.booking.review')
+  @ApiOperation({ summary: 'Reject a pending booking request with a reason' })
   reject(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -151,6 +159,7 @@ export class HallsController {
 
   @Patch('hall-bookings/:bookingId/cancel')
   @RequirePermission('hall.booking.review')
+  @ApiOperation({ summary: 'Cancel a pending or approved booking with a reason' })
   cancel(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,

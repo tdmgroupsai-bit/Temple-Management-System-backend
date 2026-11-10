@@ -157,6 +157,7 @@ export class CampaignsController {
 
   @Post('campaigns/:campaignId/images')
   @RequirePermission('campaign.manage')
+  @ApiOperation({ summary: 'Add a gallery image to a campaign (an uploaded CAMPAIGN_IMAGE file)' })
   addImage(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -168,6 +169,7 @@ export class CampaignsController {
 
   @Delete('campaigns/:campaignId/images/:imageId')
   @RequirePermission('campaign.manage')
+  @ApiOperation({ summary: 'Remove a campaign gallery image' })
   removeImage(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,

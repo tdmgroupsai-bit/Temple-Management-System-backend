@@ -47,6 +47,7 @@ export class MeController {
   // ---- profile + temples ----------------------------------------------------
 
   @Get('profile')
+  @ApiOperation({ summary: 'My user and devotee profile (created on first use)' })
   getProfile(@CurrentUser() user: AuthenticatedUser) {
     return this.devotees.getProfile(user);
   }
@@ -70,6 +71,7 @@ export class MeController {
   }
 
   @Delete('temples/:templeId/follow')
+  @ApiOperation({ summary: 'Unfollow a temple' })
   unfollow(@CurrentUser() user: AuthenticatedUser, @Param('templeId', ParseUUIDPipe) templeId: string) {
     return this.devotees.unfollow(user, templeId);
   }
@@ -83,6 +85,7 @@ export class MeController {
   }
 
   @Get('campaigns')
+  @ApiOperation({ summary: 'My personal campaigns, any status' })
   myCampaigns(@CurrentUser() user: AuthenticatedUser, @Query() query: ListCampaignsQueryDto) {
     return this.campaigns.myList(user, query);
   }
@@ -113,6 +116,7 @@ export class MeController {
   // ---- pledges --------------------------------------------------------------
 
   @Get('pledges')
+  @ApiOperation({ summary: 'My pledges' })
   myPledges(@CurrentUser() user: AuthenticatedUser, @Query() query: PaginationQueryDto) {
     return this.pledges.myList(user, query);
   }
@@ -133,6 +137,7 @@ export class MeController {
   }
 
   @Get('hall-bookings')
+  @ApiOperation({ summary: 'My hall booking requests' })
   myBookings(@CurrentUser() user: AuthenticatedUser, @Query() query: PaginationQueryDto) {
     return this.bookings.myList(user, query);
   }
@@ -147,6 +152,7 @@ export class MeController {
   // ---- volunteering ---------------------------------------------------------
 
   @Get('volunteer')
+  @ApiOperation({ summary: 'My volunteer profile, temples and campaign applications' })
   myVolunteer(@CurrentUser() user: AuthenticatedUser) {
     return this.volunteers.myProfile(user);
   }
@@ -175,11 +181,13 @@ export class MeController {
 
   @Post('volunteer/campaigns/:campaignId/withdraw')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Withdraw my campaign volunteer application' })
   withdraw(@CurrentUser() user: AuthenticatedUser, @Param('campaignId', ParseUUIDPipe) campaignId: string) {
     return this.volunteers.withdrawFromCampaign(user, campaignId);
   }
 
   @Get('event-registrations')
+  @ApiOperation({ summary: 'My event registrations' })
   myEventRegistrations(@CurrentUser() user: AuthenticatedUser, @Query() query: PaginationQueryDto) {
     return this.devotees.myEventRegistrations(user, query);
   }

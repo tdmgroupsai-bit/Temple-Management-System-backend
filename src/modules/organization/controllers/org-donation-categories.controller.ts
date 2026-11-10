@@ -30,6 +30,7 @@ export class OrgDonationCategoriesController {
   }
 
   @Patch(':id')
+  @ApiOperation({ summary: 'Edit an organisation-wide donation category' })
   update(
     @CurrentUser() actor: AuthenticatedUser,
     @Param('id', ParseUUIDPipe) id: string,

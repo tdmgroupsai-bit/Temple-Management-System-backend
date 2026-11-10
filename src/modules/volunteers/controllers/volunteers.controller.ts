@@ -50,6 +50,7 @@ export class VolunteersController {
 
   @Get('campaigns/:campaignId/volunteers')
   @RequirePermission('volunteer.view')
+  @ApiOperation({ summary: 'Volunteer applications for a campaign' })
   campaignVolunteers(
     @CurrentTemple() ctx: TempleContext,
     @Param('campaignId', ParseUUIDPipe) campaignId: string,

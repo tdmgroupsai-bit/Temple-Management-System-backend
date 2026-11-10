@@ -32,6 +32,7 @@ export class AssetsController {
 
   @Get(':assetId')
   @RequirePermission('asset.view')
+  @ApiOperation({ summary: 'One asset with photos and its last verification' })
   get(@CurrentTemple() ctx: TempleContext, @Param('assetId', ParseUUIDPipe) assetId: string) {
     return this.assets.get(ctx, assetId);
   }
@@ -45,6 +46,7 @@ export class AssetsController {
 
   @Patch(':assetId')
   @RequirePermission('asset.manage')
+  @ApiOperation({ summary: 'Edit an asset' })
   update(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -56,6 +58,7 @@ export class AssetsController {
 
   @Post(':assetId/photos')
   @RequirePermission('asset.manage')
+  @ApiOperation({ summary: 'Attach a photo (an uploaded ASSET_PHOTO file)' })
   addPhoto(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -67,6 +70,7 @@ export class AssetsController {
 
   @Delete(':assetId/photos/:photoId')
   @RequirePermission('asset.manage')
+  @ApiOperation({ summary: 'Remove an asset photo' })
   removePhoto(
     @CurrentUser() actor: AuthenticatedUser,
     @CurrentTemple() ctx: TempleContext,
@@ -90,6 +94,7 @@ export class AssetsController {
 
   @Get(':assetId/verifications')
   @RequirePermission('asset.view')
+  @ApiOperation({ summary: 'Verification history of an asset, newest first' })
   verifications(
     @CurrentTemple() ctx: TempleContext,
     @Param('assetId', ParseUUIDPipe) assetId: string,
