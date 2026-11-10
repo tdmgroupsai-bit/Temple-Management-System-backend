@@ -1,0 +1,66 @@
+/** Machine-readable error codes returned in the `code` field of every error response (§12.2). */
+export const ErrorCode = {
+  VALIDATION_FAILED: 'VALIDATION_FAILED',
+  ORG_REQUIRED: 'ORG_REQUIRED',
+  INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
+  ORG_SUSPENDED: 'ORG_SUSPENDED',
+  TOKEN_REVOKED: 'TOKEN_REVOKED',
+  OTP_INVALID: 'OTP_INVALID',
+  OTP_EXPIRED: 'OTP_EXPIRED',
+  OTP_TOO_MANY_ATTEMPTS: 'OTP_TOO_MANY_ATTEMPTS',
+  PERMISSION_DENIED: 'PERMISSION_DENIED',
+  NOT_FOUND: 'NOT_FOUND',
+  PLAN_LIMIT_REACHED: 'PLAN_LIMIT_REACHED',
+  DESIGNATION_NOT_ENABLED: 'DESIGNATION_NOT_ENABLED',
+  DESIGNATION_IN_USE: 'DESIGNATION_IN_USE',
+  LAST_TEMPLE_ADMIN: 'LAST_TEMPLE_ADMIN',
+  SELF_APPROVAL_NOT_ALLOWED: 'SELF_APPROVAL_NOT_ALLOWED',
+  LEAVE_OVERLAP: 'LEAVE_OVERLAP',
+  INVALID_QR: 'INVALID_QR',
+  OUT_OF_RANGE: 'OUT_OF_RANGE',
+  ALREADY_CHECKED_IN: 'ALREADY_CHECKED_IN',
+  NOT_CHECKED_IN: 'NOT_CHECKED_IN',
+  INSUFFICIENT_STOCK: 'INSUFFICIENT_STOCK',
+  INVALID_STATUS_TRANSITION: 'INVALID_STATUS_TRANSITION',
+  FIELD_LOCKED: 'FIELD_LOCKED',
+  PERSONAL_CAMPAIGNS_DISABLED: 'PERSONAL_CAMPAIGNS_DISABLED',
+  TOO_MANY_PENDING_REQUESTS: 'TOO_MANY_PENDING_REQUESTS',
+  CAMPAIGN_NOT_LIVE: 'CAMPAIGN_NOT_LIVE',
+  DUPLICATE_PLEDGE: 'DUPLICATE_PLEDGE',
+  HALL_SLOT_TAKEN: 'HALL_SLOT_TAKEN',
+  EVENT_FULL: 'EVENT_FULL',
+  FILE_TOO_LARGE: 'FILE_TOO_LARGE',
+  FILE_TYPE_NOT_ALLOWED: 'FILE_TYPE_NOT_ALLOWED',
+  // Generic fallbacks for errors that have no specific code (see docs/DECISIONS.md).
+  BAD_REQUEST: 'BAD_REQUEST',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  CONFLICT: 'CONFLICT',
+  TOO_MANY_REQUESTS: 'TOO_MANY_REQUESTS',
+  INTERNAL_ERROR: 'INTERNAL_ERROR',
+} as const;
+
+export type ErrorCode = (typeof ErrorCode)[keyof typeof ErrorCode];
+
+/** Code used when an HttpException carries no explicit code. */
+export function defaultCodeForStatus(status: number): ErrorCode {
+  switch (status) {
+    case 400:
+      return ErrorCode.BAD_REQUEST;
+    case 401:
+      return ErrorCode.UNAUTHORIZED;
+    case 403:
+      return ErrorCode.PERMISSION_DENIED;
+    case 404:
+      return ErrorCode.NOT_FOUND;
+    case 409:
+      return ErrorCode.CONFLICT;
+    case 413:
+      return ErrorCode.FILE_TOO_LARGE;
+    case 415:
+      return ErrorCode.FILE_TYPE_NOT_ALLOWED;
+    case 429:
+      return ErrorCode.TOO_MANY_REQUESTS;
+    default:
+      return status >= 500 ? ErrorCode.INTERNAL_ERROR : ErrorCode.BAD_REQUEST;
+  }
+}

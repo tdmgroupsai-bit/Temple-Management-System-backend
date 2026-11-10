@@ -1,32 +1,87 @@
-import { Body, Controller, HttpCode, HttpStatus, Post } from '@nestjs/common';
-import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, HttpCode, HttpStatus, Post } from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { AuthenticatedUser, CurrentUser } from '../../../common/decorators/current-user.decorator';
+import { Public } from '../../../common/decorators/public.decorator';
+import { THROTTLE } from '../../../common/guards/throttler.config';
+import {
+  ChangePasswordDto,
+  LoginDto,
+  LoginResponseDto,
+  MeResponseDto,
+  OtpRequestDto,
+  OtpRequestResponseDto,
+  OtpVerifyDto,
+  RefreshTokenDto,
+  TokenPairResponseDto,
+} from '../dto/auth.dto';
 import { AuthService } from '../services/auth.service';
-import { LoginDto } from '../dto/login.dto';
-import { RefreshTokenDto } from '../dto/refresh-token.dto';
 
 @ApiTags('auth')
+@Throttle(THROTTLE.auth)
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(private readonly auth: AuthService) {}
 
+  @Public()
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Log in with email and password' })
+  @ApiOperation({ summary: 'Log in with email and password (orgSlug needed if the email is in several orgs)' })
+  @ApiOkResponse({ type: LoginResponseDto })
   login(@Body() dto: LoginDto) {
-    return this.authService.login(dto);
+    return this.auth.login(dto);
   }
 
+  @Public()
+  @Throttle(THROTTLE.otpRequest)
+  @Post('otp/request')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Send a 6-digit login code to a phone (3 per phone per 10 min, 10 per IP per hour)' })
+  @ApiOkResponse({ type: OtpRequestResponseDto })
+  requestOtp(@Body() dto: OtpRequestDto) {
+    return this.auth.requestOtp(dto);
+  }
+
+  @Public()
+  @Post('otp/verify')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify a phone code: logs in, or signs up a new devotee (firstName + acceptTerms)' })
+  @ApiOkResponse({ type: LoginResponseDto })
+  verifyOtp(@Body() dto: OtpVerifyDto) {
+    return this.auth.verifyOtp(dto);
+  }
+
+  @Public()
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate a refresh token for a new token pair' })
+  @ApiOkResponse({ type: TokenPairResponseDto })
   refresh(@Body() dto: RefreshTokenDto) {
-    return this.authService.refresh(dto);
+    return this.auth.refresh(dto);
   }
 
+  @Public()
   @Post('logout')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Revoke a refresh token' })
   logout(@Body() dto: RefreshTokenDto) {
-    return this.authService.logout(dto);
+    return this.auth.logout(dto);
+  }
+
+  @ApiBearerAuth('access-token')
+  @Post('change-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Change my password; ends my other sessions and returns new tokens' })
+  @ApiOkResponse({ type: TokenPairResponseDto })
+  changePassword(@CurrentUser() user: AuthenticatedUser, @Body() dto: ChangePasswordDto) {
+    return this.auth.changePassword(user, dto);
+  }
+
+  @ApiBearerAuth('access-token')
+  @Get('me')
+  @ApiOperation({ summary: 'Me: user, organisation, temple memberships with permissions, volunteer flag' })
+  @ApiOkResponse({ type: MeResponseDto })
+  me(@CurrentUser() user: AuthenticatedUser) {
+    return this.auth.me(user);
   }
 }

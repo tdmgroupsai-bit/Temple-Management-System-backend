@@ -3,8 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
 import { PassportModule } from '@nestjs/passport';
 import { AuthController } from './controllers/auth.controller';
+import { AuthCleanupJob } from './services/auth-cleanup.job';
 import { AuthService } from './services/auth.service';
 import { JwtStrategy } from './services/jwt.strategy';
+import { SessionsService } from './services/sessions.service';
 
 @Global()
 @Module({
@@ -19,7 +21,7 @@ import { JwtStrategy } from './services/jwt.strategy';
     }),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
-  exports: [AuthService],
+  providers: [AuthService, JwtStrategy, SessionsService, AuthCleanupJob],
+  exports: [AuthService, SessionsService],
 })
 export class AuthModule {}

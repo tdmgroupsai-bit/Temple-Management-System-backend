@@ -129,3 +129,62 @@ Postgres 16 container.
     compose; it runs with `npm run start:dev` or the `Dockerfile`.
 19. **`.env.example`** is §12.6 verbatim, followed by a commented "Optional" block for variables the
     code also reads: `CORS_ORIGINS`, `TRUST_PROXY`, `SWAGGER_ENABLED`, `DB_PORT`, `TEST_DATABASE_URL`.
+
+---
+
+## Stage 3: platform core
+
+20. **Extra error codes.** Besides the §12.2 list, `error-codes.ts` has generic fallbacks for errors with
+    no specific code: `BAD_REQUEST`, `UNAUTHORIZED`, `CONFLICT`, `TOO_MANY_REQUESTS`, `INTERNAL_ERROR`.
+    A plain 403 maps to `PERMISSION_DENIED` and 404 to `NOT_FOUND`. `FILE_TOO_LARGE` is HTTP 413 and
+    `FILE_TYPE_NOT_ALLOWED` is HTTP 415. The per-phone OTP limit returns 429 `TOO_MANY_REQUESTS`.
+21. **Response serializer.** Money Decimals → `"1100.00"`. Quantity Decimals (keys containing
+    `quantity`, `reorderLevel`, `balanceAfter`, `weightGrams`) → up to 3 decimals with trailing zeros
+    trimmed (`"12.5"`, `"100"`). `@db.Date` columns → `"YYYY-MM-DD"`; other timestamps → ISO UTC.
+    As a safety net the serializer also drops `passwordHash`, `tokenVersion`, `codeHash`, `tokenHash`
+    and `storageKey` from every response, on top of `sanitizeUser()`.
+22. **Guards.** Global order: throttler → JWT (skipped by `@Public()`) → `@Roles()` → temple
+    permissions. `@OptionalAuth()` on a public route reads the caller when a token is sent (and
+    rejects a bad one). `TempleAccessService` gives role-only temple routes the same 404 rule.
+23. **PLATFORM_OWNER** gets read-only (GET) access to temple routes for support, and is excluded
+    from `/me/*` and file upload (§5.1, §10.14).
+24. **`/auth/me` memberships** list only real `TempleMember` rows. A Super Admin normally has none;
+    the frontend treats `SUPER_ADMIN` as holding every permission on every temple of the org (§6.3).
+25. **Session cache.** `JwtStrategy` caches the user for 30 s (§6.4), and every code path that bumps
+    `tokenVersion` or changes org status clears that cache after its transaction commits. A
+    suspended org's tokens therefore fail on the very next request, not up to 30 s later.
+26. **OTP details.** Hash = SHA-256 of `orgId:phone:code`. The code is sent immediately (not via
+    the minute-by-minute outbox, which would be too slow). The stored notification row never holds
+    it, and the dev log provider prints `[redacted]`. If a new phone verifies without `firstName` /
+    `acceptTerms`, the code is not consumed, so the app can resubmit with the sign-up fields. OTP
+    login is limited to STAFF, TEMPLE_ADMIN and DEVOTEE (§9); other roles get 401. Password login
+    runs bcrypt even when no user matches, so response time does not reveal registered emails.
+27. **Notification channels.** `notifyUsers()` always writes the IN_APP inbox row, adds EMAIL for
+    users with an email (devotees only with `emailOptIn`), and WhatsApp/SMS for devotees with
+    `whatsappOptIn`. Messages to a bare phone number (guests, OTP) use WhatsApp when it is
+    configured, else SMS. WhatsApp template names are the key with `_` for `.`
+    (`campaign_approved`), with body parameters in placeholder order. MSG91 sends OTPs through its OTP
+    API (`MSG91_OTP_TEMPLATE_ID`); other SMS need DLT-registered templates that do not exist yet, so
+    they are logged and marked sent.
+28. **Password reset by an admin** (Stage 4) returns the generated temporary password once to the
+    admin. The notification to the user does not contain it, so no password is stored in
+    `notifications`.
+29. **Files.** The type is checked from the file's first bytes (magic numbers), not the client's
+    claim. The local driver keeps public files in `UPLOAD_DIR/public` (served at `/uploads/…`) and
+    private ones in `UPLOAD_DIR/private` (never served statically). `GET /files/:id/download` on a
+    public file redirects to its URL. `ASSET_PHOTO` is private and downloadable with `asset.view`.
+    An upload's `templeId` must belong to the caller's organisation.
+30. **Throttling** (in-memory, single instance): global 100/min per IP; `/auth/*` 20/min;
+    `/auth/otp/request` 10/hour; public website writes 10/min; public pledges 5/hour.
+    `THROTTLE_DISABLED=true` turns throttling off (used by e2e tests).
+31. **helmet** is added (§12.1; the CRM had none) with CSP off (JSON API, and Swagger UI needs
+    inline scripts) and `Cross-Origin-Resource-Policy: cross-origin` so the website can load images
+    from `/uploads`.
+32. **Env loading.** `src/load-env.ts` calls Node's `process.loadEnvFile()` before anything else, so
+    values read at import time (cron time zones) see `.env`.
+33. **`stock.in`.** By §11.2 no movement type maps to `stock.in` (`IN_PURCHASE` goes through
+    purchases with `purchase.create`, adjustments need `stock.adjust`, and `IN_DONATION` is Phase 2).
+    It stays in the catalog and presets but gates nothing in Phase 1; Phase 2 in-kind donations can
+    use it.
+34. **Unit test speed.** ts-jest runs with `isolatedModules` (no type-check in tests); `npm run build`
+    and ESLint already type-check everything.

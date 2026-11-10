@@ -1,9 +1,16 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { OrganizationStatus, Prisma, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
+import { AppException } from '../../../common/errors/app.exception';
+import { ErrorCode } from '../../../common/errors/error-codes';
+import { paginate } from '../../../common/utils/pagination';
 import { sanitizeUser } from '../../../common/utils/sanitize-user';
+import { uniqueSlug } from '../../../common/utils/slug';
+import { AuditService } from '../../audit/services/audit.service';
+import { BCRYPT_ROUNDS } from '../../auth/services/auth.service';
+import { SessionsService } from '../../auth/services/sessions.service';
 import {
   CreateOrganizationDto,
   ListOrganizationsQueryDto,
@@ -12,35 +19,27 @@ import {
   UpdateOrganizationDto,
 } from '../dto/organization.dto';
 
-const SALT_ROUNDS = 10;
-
+/** Organisations, managed by PLATFORM_OWNER (§10.1). */
 @Injectable()
 export class PlatformOrganizationsService {
-  constructor(private readonly prisma: PrismaService) {}
-
-  private async generateUniqueSlug(name: string): Promise<string> {
-    const base =
-      name
-        .toLowerCase()
-        .trim()
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/(^-|-$)+/g, '') || 'org';
-    let slug = base;
-    for (let suffix = 2; await this.prisma.organization.findUnique({ where: { slug } }); suffix++) {
-      slug = `${base}-${suffix}`;
-    }
-    return slug;
-  }
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly sessions: SessionsService,
+    private readonly audit: AuditService,
+  ) {}
 
   private async getOrThrow(id: string) {
     const organization = await this.prisma.organization.findUnique({ where: { id } });
-    if (!organization) throw new NotFoundException('Organisation not found');
+    if (!organization) throw AppException.notFound('Organisation not found');
     return organization;
   }
 
   async create(actor: AuthenticatedUser, dto: CreateOrganizationDto) {
-    const slug = await this.generateUniqueSlug(dto.name);
-    const passwordHash = await bcrypt.hash(dto.superAdmin.password, SALT_ROUNDS);
+    const slug = await uniqueSlug(
+      dto.name,
+      async (s) => !!(await this.prisma.organization.findUnique({ where: { slug: s } })),
+    );
+    const passwordHash = await bcrypt.hash(dto.superAdmin.password, BCRYPT_ROUNDS);
 
     return this.prisma.$transaction(async (tx) => {
       const organization = await tx.organization.create({
@@ -58,7 +57,7 @@ export class PlatformOrganizationsService {
         data: {
           organizationId: organization.id,
           role: UserRole.SUPER_ADMIN,
-          email: dto.superAdmin.email.toLowerCase(),
+          email: dto.superAdmin.email,
           phone: dto.superAdmin.phone,
           passwordHash,
           firstName: dto.superAdmin.firstName,
@@ -66,77 +65,149 @@ export class PlatformOrganizationsService {
           createdById: actor.userId,
         },
       });
+      await this.audit.log(
+        {
+          action: 'organization.created',
+          entityType: 'Organization',
+          entityId: organization.id,
+          after: { ...organization, superAdminId: superAdmin.id },
+          actor,
+          organizationId: organization.id,
+        },
+        tx,
+      );
       return { ...organization, superAdmin: sanitizeUser(superAdmin) };
     });
   }
 
-  async findAll(query: ListOrganizationsQueryDto) {
-    const where: Prisma.OrganizationWhereInput = {};
-    if (query.status) where.status = query.status;
-    if (query.plan) where.plan = query.plan;
-    if (query.search) {
-      where.OR = [
-        { name: { contains: query.search, mode: 'insensitive' } },
-        { contactEmail: { contains: query.search, mode: 'insensitive' } },
-      ];
-    }
-    return this.prisma.organization.findMany({ where, orderBy: { createdAt: 'desc' } });
+  findAll(query: ListOrganizationsQueryDto) {
+    const where: Prisma.OrganizationWhereInput = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.plan ? { plan: query.plan } : {}),
+      ...(query.search
+        ? {
+            OR: [
+              { name: { contains: query.search, mode: 'insensitive' } },
+              { slug: { contains: query.search, mode: 'insensitive' } },
+              { contactEmail: { contains: query.search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+    return paginate(
+      query,
+      (args) => this.prisma.organization.findMany({ where, orderBy: { createdAt: 'desc' }, ...args }),
+      () => this.prisma.organization.count({ where }),
+    );
   }
 
   findOne(id: string) {
     return this.getOrThrow(id);
   }
 
-  async update(id: string, dto: UpdateOrganizationDto) {
-    await this.getOrThrow(id);
-    return this.prisma.organization.update({ where: { id }, data: dto });
+  async update(actor: AuthenticatedUser, id: string, dto: UpdateOrganizationDto) {
+    const before = await this.getOrThrow(id);
+    return this.prisma.$transaction(async (tx) => {
+      const after = await tx.organization.update({ where: { id }, data: dto });
+      await this.audit.log(
+        {
+          action: 'organization.updated',
+          entityType: 'Organization',
+          entityId: id,
+          before,
+          after,
+          actor,
+          organizationId: id,
+        },
+        tx,
+      );
+      return after;
+    });
   }
 
-  async suspend(id: string, dto: SuspendOrganizationDto) {
-    const organization = await this.getOrThrow(id);
-    if (organization.status === OrganizationStatus.SUSPENDED) {
-      throw new ConflictException('Organisation is already suspended');
+  async suspend(actor: AuthenticatedUser, id: string, dto: SuspendOrganizationDto) {
+    const before = await this.getOrThrow(id);
+    if (before.status !== OrganizationStatus.ACTIVE) {
+      throw AppException.conflict(ErrorCode.CONFLICT, 'Only an active organisation can be suspended');
     }
-    return this.prisma.$transaction(async (tx) => {
+    const after = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.organization.update({
         where: { id },
         data: { status: OrganizationStatus.SUSPENDED, suspendedAt: new Date(), suspendedReason: dto.reason },
       });
-      await this.revokeAllSessions(tx, id);
+      await this.sessions.revokeSessions(tx, { organizationId: id });
+      await this.audit.log(
+        {
+          action: 'organization.suspended',
+          entityType: 'Organization',
+          entityId: id,
+          before,
+          after: updated,
+          actor,
+          organizationId: id,
+        },
+        tx,
+      );
       return updated;
     });
+    this.sessions.invalidateCache();
+    return after;
   }
 
-  async reactivate(id: string, _dto: ReactivateOrganizationDto) {
-    const organization = await this.getOrThrow(id);
-    if (organization.status !== OrganizationStatus.SUSPENDED) {
-      throw new ConflictException('Organisation is not suspended');
+  /** Does not reactivate users that were deactivated individually (§10.1). */
+  async reactivate(actor: AuthenticatedUser, id: string, dto: ReactivateOrganizationDto) {
+    const before = await this.getOrThrow(id);
+    if (before.status !== OrganizationStatus.SUSPENDED) {
+      throw AppException.conflict(ErrorCode.CONFLICT, 'Only a suspended organisation can be reactivated');
     }
-    return this.prisma.organization.update({
-      where: { id },
-      data: { status: OrganizationStatus.ACTIVE, suspendedAt: null, suspendedReason: null },
+    const after = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.organization.update({
+        where: { id },
+        data: { status: OrganizationStatus.ACTIVE, suspendedAt: null, suspendedReason: null },
+      });
+      await this.audit.log(
+        {
+          action: 'organization.reactivated',
+          entityType: 'Organization',
+          entityId: id,
+          before,
+          after: { ...updated, reason: dto.reason ?? null },
+          actor,
+          organizationId: id,
+        },
+        tx,
+      );
+      return updated;
     });
+    this.sessions.invalidateCache();
+    return after;
   }
 
-  async archive(id: string) {
-    const organization = await this.getOrThrow(id);
-    if (organization.isDemo) throw new ForbiddenException('The demo organisation cannot be archived');
-    if (organization.status === OrganizationStatus.ARCHIVED) {
-      throw new ConflictException('Organisation is already archived');
+  async archive(actor: AuthenticatedUser, id: string) {
+    const before = await this.getOrThrow(id);
+    if (before.isDemo)
+      throw AppException.forbidden(ErrorCode.PERMISSION_DENIED, 'The demo organisation cannot be archived');
+    if (before.status === OrganizationStatus.ARCHIVED) {
+      throw AppException.conflict(ErrorCode.CONFLICT, 'Organisation is already archived');
     }
-    return this.prisma.$transaction(async (tx) => {
+    const after = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.organization.update({ where: { id }, data: { status: OrganizationStatus.ARCHIVED } });
-      await this.revokeAllSessions(tx, id);
+      await this.sessions.revokeSessions(tx, { organizationId: id });
+      await this.audit.log(
+        {
+          action: 'organization.archived',
+          entityType: 'Organization',
+          entityId: id,
+          before,
+          after: updated,
+          actor,
+          organizationId: id,
+        },
+        tx,
+      );
       return updated;
     });
-  }
-
-  /** Kills every session in the org: stale tokenVersion for access tokens, revoked refresh tokens. */
-  private async revokeAllSessions(tx: Prisma.TransactionClient, organizationId: string) {
-    await tx.user.updateMany({ where: { organizationId }, data: { tokenVersion: { increment: 1 } } });
-    await tx.refreshToken.updateMany({
-      where: { revoked: false, user: { organizationId } },
-      data: { revoked: true },
-    });
+    this.sessions.invalidateCache();
+    return after;
   }
 }

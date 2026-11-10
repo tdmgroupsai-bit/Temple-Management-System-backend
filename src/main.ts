@@ -1,10 +1,11 @@
+import './load-env';
 import 'reflect-metadata';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module';
-import { HttpExceptionFilter } from './common/filters/http-exception.filter';
+import { configureApp } from './app.setup';
 
 /** API docs at /api/docs: on by default except in production, where SWAGGER_ENABLED=true turns them on. */
 function swaggerEnabled(): boolean {
@@ -15,7 +16,7 @@ function swaggerEnabled(): boolean {
 async function bootstrap() {
   const logger = new Logger('Bootstrap');
 
-  // Unset CORS_ORIGINS = reflect any origin (local development); set it to a comma-separated list in production.
+  // Unset CORS_ORIGINS = reflect any origin (local development); set a comma-separated list in production.
   const corsOrigins = process.env.CORS_ORIGINS?.split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
@@ -28,18 +29,7 @@ async function bootstrap() {
       credentials: false,
     },
   });
-
-  if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
-
-  app.useGlobalPipes(
-    new ValidationPipe({
-      whitelist: true,
-      forbidNonWhitelisted: true,
-      transform: true,
-      transformOptions: { enableImplicitConversion: true },
-    }),
-  );
-  app.useGlobalFilters(new HttpExceptionFilter());
+  configureApp(app);
 
   if (swaggerEnabled()) {
     const swaggerConfig = new DocumentBuilder()

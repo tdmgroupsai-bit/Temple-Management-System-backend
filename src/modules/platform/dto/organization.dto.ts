@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { OrganizationStatus, SubscriptionPlan } from '@prisma/client';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { PaginationQueryDto } from '../../../common/utils/pagination';
+import { IsPhone } from '../../../common/utils/phone';
 import {
   IsEmail,
   IsEnum,
@@ -16,6 +18,7 @@ import {
 
 export class FirstSuperAdminDto {
   @ApiProperty({ example: 'superadmin@demojaintrust.org' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
   @IsEmail()
   email!: string;
 
@@ -36,7 +39,7 @@ export class FirstSuperAdminDto {
 
   @ApiPropertyOptional({ example: '+919800000000' })
   @IsOptional()
-  @IsString()
+  @IsPhone()
   phone?: string;
 }
 
@@ -125,7 +128,7 @@ export class ReactivateOrganizationDto {
   reason?: string;
 }
 
-export class ListOrganizationsQueryDto {
+export class ListOrganizationsQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({ enum: OrganizationStatus })
   @IsOptional()
   @IsEnum(OrganizationStatus)
