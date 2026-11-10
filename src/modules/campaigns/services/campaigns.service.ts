@@ -34,7 +34,6 @@ import {
   ListCampaignsQueryDto,
   RejectCampaignDto,
   UpdatePersonalCampaignDto,
-  UpdateTempleCampaignDto,
 } from '../dto/campaign.dto';
 import { DonationCategoriesService } from './donation-categories.service';
 

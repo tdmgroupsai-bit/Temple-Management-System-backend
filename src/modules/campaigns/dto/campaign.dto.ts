@@ -93,8 +93,6 @@ export class CampaignBodyDto {
   showDonorWall?: boolean;
 }
 
-export class UpdateTempleCampaignDto extends PartialType(CampaignBodyDto) {}
-
 /** POST /me/campaigns: a devotee's personal campaign request. */
 export class CreatePersonalCampaignDto extends CampaignBodyDto {
   @ApiProperty({ format: 'uuid' })
