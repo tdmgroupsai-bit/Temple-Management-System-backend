@@ -4,6 +4,9 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { serializeResponse } from '../../../common/interceptors/decimal-serializer.interceptor';
 import { currentRequestContext } from '../../../common/request-context';
 import { AuthenticatedUser } from '../../../common/decorators/current-user.decorator';
+import { paginate } from '../../../common/utils/pagination';
+import { instantRange } from '../../../common/utils/query';
+import { TempleAuditLogsQueryDto } from '../dto/audit.dto';
 
 export interface AuditEntry {
   /** `entity.verb` in snake case, e.g. "designation.permissions_updated" (§11.12). */
@@ -43,5 +46,30 @@ export class AuditService {
         ip: currentRequestContext()?.ip ?? null,
       },
     });
+  }
+
+  /** Paginated audit log, newest first, with the common filters. */
+  list(scope: Prisma.AuditLogWhereInput, query: TempleAuditLogsQueryDto) {
+    const where: Prisma.AuditLogWhereInput = {
+      ...scope,
+      ...(query.actorId ? { actorId: query.actorId } : {}),
+      ...(query.entityType ? { entityType: query.entityType } : {}),
+      ...(query.action ? { action: query.action } : {}),
+      createdAt: instantRange(query.from, query.to),
+    };
+    return paginate(
+      query,
+      (args) =>
+        this.prisma.auditLog.findMany({
+          where,
+          include: {
+            actor: { select: { id: true, firstName: true, lastName: true, role: true } },
+            temple: { select: { id: true, name: true } },
+          },
+          orderBy: { createdAt: 'desc' },
+          ...args,
+        }),
+      () => this.prisma.auditLog.count({ where }),
+    );
   }
 }

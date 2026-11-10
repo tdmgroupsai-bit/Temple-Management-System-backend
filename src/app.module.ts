@@ -25,6 +25,7 @@ import { NotificationsModule } from './modules/notifications/notifications.modul
 import { OrganizationModule } from './modules/organization/organization.module';
 import { PlatformModule } from './modules/platform/platform.module';
 import { PublicModule } from './modules/public/public.module';
+import { ReportsModule } from './modules/reports/reports.module';
 import { RbacModule } from './modules/rbac/rbac.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { TemplesModule } from './modules/temples/temples.module';
@@ -59,6 +60,7 @@ import { PrismaModule } from './prisma/prisma.module';
     VolunteersModule,
     DevoteesModule,
     PublicModule,
+    ReportsModule,
   ],
   providers: [
     // Order matters: throttle, authenticate, then role and temple-permission checks.

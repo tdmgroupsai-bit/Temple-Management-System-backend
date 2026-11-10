@@ -302,3 +302,31 @@ Postgres 16 container.
     `ogImage` is the cover URL as stored (relative with local storage).
 68. **Follows** keep the source of the first follow (a devotee who followed and later pledged stays
     FOLLOWED).
+
+---
+
+## Stage 7: reports and dashboards
+
+69. **Report shape.** A report returns `{ report, filters, summary?, rows, …extra sections }`. Every row
+    carries `templeId` and `templeName`, in temple and organisation reports alike. `?format=xlsx`
+    returns one sheet per section, with money and quantities as Excel numbers.
+70. **Report defaults.** Date ranges default to the 1st of the current month through today (IST); the
+    attendance month defaults to the current one. Expenses are APPROVED only unless `status=` is
+    given (`ALL` for every status).
+71. **Attendance report** gives per-STAFF-member totals for the month (P / L / HD / A / OL / H and
+    `presentDays` = P + L + HD).
+72. **Stock value** uses the most recent purchase line's unit price (by purchase date). Items never
+    purchased have no value.
+73. **Temple dashboard sections** are gated by permission: attendance (`attendance.view`), pending
+    leaves (`leave.approve`), expenses (`expense.approve`), campaign requests (`campaign.review`),
+    hall bookings (`hall.booking.view`), volunteer applications, temple + campaign
+    (`volunteer.view`), low stock (`inventory.view`), live campaigns (`campaign.view`), events in the
+    next 7 days (`event.view`).
+74. **Org dashboard.** Today's attendance % = (PRESENT + LATE + HALF_DAY records today) ÷ active
+    staff memberships. Pending approvals = pending leaves + expenses + personal campaign requests +
+    hall bookings. Pledged total = sum of `pledgedAmount` over the temple's campaigns.
+75. **`/org/reports/:report`** validates its query with exactly the same DTO as the temple route
+    (chosen at runtime by the report name), so filters behave identically.
+76. **Audit log listing.** `/audit-logs` is for the Super Admin (own organisation, optional
+    `templeId`); `/temples/:id/audit-logs` needs `audit.view`. Rows include the actor's name and
+    role and the temple.
