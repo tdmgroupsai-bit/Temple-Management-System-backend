@@ -112,3 +112,20 @@ Postgres 16 container.
     itself, generic package names in `package-lock.json`, `@ApiProperty`, and one comment in the
     spec's reference schema ("replaces the CRM's UserAuditLog…"), which is kept because §8.1 says to
     copy the schema exactly.
+
+---
+
+## Stage 2: schema
+
+16. **Schema copied exactly.** `prisma/schema.prisma` is byte-identical to `docs/reference/schema.prisma`
+    (spec §8.3). No fields or indexes were added in Stage 2; any later addition is logged here.
+17. **Initial migration.** `prisma/migrations/20261110000000_init` was generated with
+    `prisma migrate diff --from-empty`, then the §8.2 partial unique index
+    `hall_bookings_approved_unique` was appended. `prisma migrate diff --from-migrations` reports no
+    drift.
+18. **docker-compose.** One Postgres 16 service (`jain-temple-db`, volume `jain-temple-pgdata`). An init
+    script also creates `jain_temple_test` for the e2e tests. The host port reads `DB_PORT` (default
+    5432) because developer machines may already run Postgres on 5432. The app itself is not in
+    compose; it runs with `npm run start:dev` or the `Dockerfile`.
+19. **`.env.example`** is §12.6 verbatim, followed by a commented "Optional" block for variables the
+    code also reads: `CORS_ORIGINS`, `TRUST_PROXY`, `SWAGGER_ENABLED`, `DB_PORT`, `TEST_DATABASE_URL`.

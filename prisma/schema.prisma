@@ -1,5 +1,11 @@
-// Interim schema for Stage 1 (auth + organisations only).
-// Stage 2 replaces this file with docs/reference/schema.prisma.
+// ============================================================================
+// Jain Temple Management Platform — Phase 1 reference schema
+// Stack: Prisma 5 + PostgreSQL
+// Conventions: PascalCase models, camelCase fields, snake_case tables (@@map),
+// UUID ids, soft-delete via isActive / isDeleted where history matters.
+// Every temple-level table carries BOTH organizationId and templeId so every
+// query can be tenant-scoped without joins.
+// ============================================================================
 
 generator client {
   provider = "prisma-client-js"
@@ -10,12 +16,18 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+// ────────────────────────────────────────────────────────────────────────────
+// ENUMS
+// ────────────────────────────────────────────────────────────────────────────
+
+/// Fixed system roles. Staff titles (Pujari, Munim Saab…) are NOT roles —
+/// they are Designation rows managed by the Super Admin at runtime.
 enum UserRole {
-  PLATFORM_OWNER
-  SUPER_ADMIN
-  TEMPLE_ADMIN
-  STAFF
-  DEVOTEE
+  PLATFORM_OWNER // hidden: the developer team, cross-organization support
+  SUPER_ADMIN // the client who owns the system (trust / samaj / federation)
+  TEMPLE_ADMIN // head of a temple (Adhyaksh / Pramukh Trustee)
+  STAFF // temple staff; permissions come from their Designation
+  DEVOTEE // public user; volunteers are devotees with a VolunteerProfile
 }
 
 enum OrganizationStatus {
@@ -31,6 +43,249 @@ enum SubscriptionPlan {
   ENTERPRISE
 }
 
+enum OtpPurpose {
+  LOGIN
+  VERIFY_PHONE
+}
+
+/// Where a permission applies. TEMPLE permissions are checked against the
+/// temple in the request; ORGANIZATION permissions against the whole org.
+enum PermissionScope {
+  ORGANIZATION
+  TEMPLE
+}
+
+enum JainSect {
+  DIGAMBAR
+  SHWETAMBAR
+  OTHER
+}
+
+enum TempleMemberType {
+  ADMIN
+  STAFF
+}
+
+enum SalaryType {
+  MONTHLY
+  DAILY
+  HONORARY
+  NONE
+}
+
+enum AttendanceStatus {
+  PRESENT
+  LATE
+  HALF_DAY
+  ABSENT
+  ON_LEAVE
+  HOLIDAY
+}
+
+enum AttendanceMethod {
+  QR
+  MANUAL
+}
+
+enum LeaveType {
+  CASUAL
+  SICK
+  EMERGENCY
+  OTHER
+}
+
+enum LeaveStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
+enum ItemUnit {
+  KG
+  GRAM
+  LITRE
+  MILLILITRE
+  PIECE
+  PACKET
+  BOX
+  BUNDLE
+  OTHER
+}
+
+/// IN_DONATION is used from Phase 2 (in-kind donations) — define it now.
+enum StockMovementType {
+  IN_PURCHASE
+  IN_DONATION
+  IN_ADJUSTMENT
+  OUT_USAGE
+  OUT_BHOJANSHALA
+  OUT_DAMAGED
+  OUT_ADJUSTMENT
+}
+
+enum AssetCategory {
+  SILVER
+  GOLD
+  BRASS_COPPER
+  IDOL_ORNAMENT
+  FURNITURE
+  ELECTRONIC
+  VEHICLE
+  OTHER
+}
+
+enum AssetStatus {
+  IN_USE
+  IN_STORAGE
+  UNDER_REPAIR
+  DISPOSED
+  MISSING
+}
+
+enum VerificationResult {
+  FOUND
+  DAMAGED
+  MISSING
+}
+
+enum PaymentMode {
+  CASH
+  UPI
+  BANK_TRANSFER
+  CHEQUE
+  CARD
+  OTHER
+}
+
+enum ExpenseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum EventType {
+  FESTIVAL
+  PUJA
+  PRAVACHAN
+  SHIBIR
+  YATRA
+  OTHER
+}
+
+enum EventRegistrationStatus {
+  REGISTERED
+  CANCELLED
+  ATTENDED
+}
+
+enum CampaignType {
+  TEMPLE // created by temple admin / staff with campaign.manage
+  PERSONAL // requested by a devotee, needs temple approval
+}
+
+enum CampaignOccasion {
+  BIRTHDAY
+  ANNIVERSARY
+  PUNYA_TITHI
+  FESTIVAL
+  GENERAL
+  OTHER
+}
+
+/// DRAFT -> (TEMPLE) SCHEDULED/LIVE ; (PERSONAL) PENDING_APPROVAL -> SCHEDULED/LIVE | REJECTED
+/// LIVE <-> PAUSED ; LIVE/PAUSED -> CLOSED ; creator may CANCEL before approval.
+enum CampaignStatus {
+  DRAFT
+  PENDING_APPROVAL
+  REJECTED
+  SCHEDULED
+  LIVE
+  PAUSED
+  CLOSED
+  CANCELLED
+}
+
+enum PledgeStatus {
+  PLEDGED
+  REMINDED
+  FULFILLED // set in Phase 2 when a payment is linked
+  CANCELLED
+}
+
+enum VolunteerStatus {
+  PENDING
+  ACTIVE
+  INACTIVE
+  REJECTED
+}
+
+enum VolunteerApplicationStatus {
+  APPLIED
+  APPROVED
+  REJECTED
+  WITHDRAWN
+}
+
+enum FollowSource {
+  FOLLOWED
+  ADDED_BY_TEMPLE
+  CAMPAIGN
+  BOOKING
+  EVENT
+  VOLUNTEER
+  DONATION // Phase 2
+}
+
+enum HallType {
+  HALL
+  ROOM
+  DINING_HALL
+  OPEN_AREA
+  OTHER
+}
+
+enum HallBookingStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CANCELLED
+  COMPLETED
+}
+
+enum FilePurpose {
+  TEMPLE_IMAGE
+  CAMPAIGN_IMAGE
+  EVENT_IMAGE
+  HALL_IMAGE
+  ASSET_PHOTO
+  EXPENSE_BILL
+  PURCHASE_BILL
+  ID_PROOF
+  AVATAR
+  ORG_LOGO
+  OTHER
+}
+
+enum NotificationChannel {
+  EMAIL
+  WHATSAPP
+  SMS
+  IN_APP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// TENANCY, USERS, AUTH
+// ────────────────────────────────────────────────────────────────────────────
+
+/// The client that owns the system (trust / samaj / federation).
+/// Kept multi-tenant so the platform can be sold to more clients later.
 model Organization {
   id                 String             @id @default(uuid())
   name               String
@@ -38,7 +293,7 @@ model Organization {
   legalName          String?
   registrationNumber String?
   panNumber          String?
-  eightyGNumber      String?
+  eightyGNumber      String? // 80G registration, printed on receipts in Phase 2
   twelveANumber      String?
   contactEmail       String
   contactPhone       String?
@@ -57,25 +312,38 @@ model Organization {
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt
 
-  users User[]
+  users              User[]
+  temples            Temple[]
+  designations       Designation[]
+  donationCategories DonationCategory[]
+  campaigns          Campaign[]
+  pledges            Pledge[]
+  hallBookings       HallBooking[]
+  files              FileAsset[]
+  notifications      Notification[]
+  auditLogs          AuditLog[]
+  otpCodes           OtpCode[]
+  templeMembers      TempleMember[]
 
   @@map("organizations")
 }
 
 model User {
   id             String    @id @default(uuid())
-  organizationId String?
+  organizationId String? // null only for PLATFORM_OWNER
   role           UserRole
-  email          String?
-  phone          String?
+  email          String? // required for SUPER_ADMIN / TEMPLE_ADMIN / STAFF
+  phone          String? // E.164, required for DEVOTEE (OTP login)
   phoneVerified  Boolean   @default(false)
-  passwordHash   String?
+  passwordHash   String? // null for OTP-only users (devotees)
   firstName      String
   lastName       String?
   avatarFileId   String?
   isActive       Boolean   @default(true)
   isDeleted      Boolean   @default(false)
   deletedAt      DateTime?
+  /// Incremented on deactivate / suspend / role or permission change.
+  /// JWT carries it; JwtStrategy rejects tokens whose version is stale.
   tokenVersion   Int       @default(0)
   lastLoginAt    DateTime?
   createdById    String?
@@ -86,7 +354,32 @@ model User {
   createdBy    User?         @relation("UserCreatedBy", fields: [createdById], references: [id])
   createdUsers User[]        @relation("UserCreatedBy")
 
-  refreshTokens RefreshToken[]
+  refreshTokens    RefreshToken[]
+  templeMembership TempleMember[]
+  devoteeProfile   DevoteeProfile?
+  volunteerProfile VolunteerProfile?
+  follows          TempleFollow[]
+
+  attendanceMarked     AttendanceRecord[] @relation("AttendanceMarkedBy")
+  leavesReviewed       LeaveRequest[]     @relation("LeaveReviewedBy")
+  stockMovements       StockMovement[]    @relation("StockPerformedBy")
+  purchasesCreated     Purchase[]         @relation("PurchaseCreatedBy")
+  assetVerifications   AssetVerification[] @relation("AssetVerifiedBy")
+  expensesCreated      Expense[]          @relation("ExpenseCreatedBy")
+  expensesReviewed     Expense[]          @relation("ExpenseReviewedBy")
+  eventsCreated        Event[]            @relation("EventCreatedBy")
+  eventRegistrations   EventRegistration[]
+  campaignsCreated     Campaign[]         @relation("CampaignCreatedBy")
+  campaignsReviewed    Campaign[]         @relation("CampaignReviewedBy")
+  campaignStatusEvents CampaignStatusHistory[]
+  pledges              Pledge[]
+  bookingsRequested    HallBooking[]      @relation("BookingRequestedBy")
+  bookingsReviewed     HallBooking[]      @relation("BookingReviewedBy")
+  volunteerAdds        TempleVolunteer[]  @relation("VolunteerAddedBy")
+  volunteerAppReviews  CampaignVolunteer[] @relation("VolunteerAppReviewedBy")
+  filesUploaded        FileAsset[]
+  notifications        Notification[]
+  auditLogs            AuditLog[]
 
   @@unique([organizationId, email])
   @@unique([organizationId, phone])
@@ -97,7 +390,7 @@ model User {
 model RefreshToken {
   id        String   @id @default(uuid())
   userId    String
-  tokenHash String   @unique
+  tokenHash String   @unique // SHA-256 of the opaque token (rotation, single-use)
   expiresAt DateTime
   revoked   Boolean  @default(false)
   createdAt DateTime @default(now())
@@ -106,4 +399,961 @@ model RefreshToken {
 
   @@index([userId])
   @@map("refresh_tokens")
+}
+
+model OtpCode {
+  id             String     @id @default(uuid())
+  organizationId String
+  phone          String
+  codeHash       String // SHA-256 of the 6-digit code, never store the code
+  purpose        OtpPurpose @default(LOGIN)
+  attempts       Int        @default(0)
+  expiresAt      DateTime
+  consumedAt     DateTime?
+  createdAt      DateTime   @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId, phone, purpose])
+  @@map("otp_codes")
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// RBAC: PERMISSIONS (code-defined) + DESIGNATIONS (DB-defined by Super Admin)
+// ────────────────────────────────────────────────────────────────────────────
+
+/// Seeded/synced from src/common/permissions/permission-catalog.ts on boot.
+/// Read-only in the UI: new permissions only arrive with new features.
+model Permission {
+  id          String          @id @default(uuid())
+  key         String          @unique // e.g. "stock.in"
+  label       String // "Record stock in"
+  group       String // "Inventory"
+  description String?
+  scope       PermissionScope @default(TEMPLE)
+  createdAt   DateTime        @default(now())
+
+  designations DesignationPermission[]
+
+  @@map("permissions")
+}
+
+/// Staff titles managed by the Super Admin at runtime:
+/// Mukhya Pujari, Pujari, Koshadhyaksh, Munim Saab, Bhandari, Mantri…
+model Designation {
+  id             String   @id @default(uuid())
+  organizationId String
+  name           String
+  slug           String
+  description    String?
+  isSystem       Boolean  @default(false) // starter presets; still editable, never hard-deleted
+  isActive       Boolean  @default(true)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization Organization            @relation(fields: [organizationId], references: [id])
+  permissions  DesignationPermission[]
+  temples      TempleDesignation[]
+  members      TempleMember[]
+
+  @@unique([organizationId, slug])
+  @@unique([organizationId, name])
+  @@map("designations")
+}
+
+model DesignationPermission {
+  designationId String
+  permissionId  String
+  grantedAt     DateTime @default(now())
+
+  designation Designation @relation(fields: [designationId], references: [id], onDelete: Cascade)
+  permission  Permission  @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([designationId, permissionId])
+  @@map("designation_permissions")
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// TEMPLES & MEMBERSHIP
+// ────────────────────────────────────────────────────────────────────────────
+
+model Temple {
+  id               String   @id @default(uuid())
+  organizationId   String
+  name             String
+  slug             String
+  sect             JainSect @default(OTHER)
+  mulnayakBhagwan  String?
+  description      String?
+  trustName        String?
+  addressLine      String?
+  city             String?
+  state            String?
+  pincode          String?
+  latitude         Float?
+  longitude        Float?
+  mapUrl           String?
+  phone            String?
+  email            String?
+  /// e.g. [{ "label": "Morning darshan", "from": "05:30", "to": "12:00" }]
+  darshanTimings   Json?
+  coverImageFileId String?
+  isPublished      Boolean  @default(false) // visible on the public website
+  /// Devotees may request personal campaigns for this temple (default on)
+  allowPersonalCampaigns Boolean @default(true)
+  isActive         Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  organization        Organization        @relation(fields: [organizationId], references: [id])
+  images              TempleImage[]
+  designations        TempleDesignation[]
+  members             TempleMember[]
+  attendanceSetting   AttendanceSetting?
+  shifts              Shift[]
+  attendanceRecords   AttendanceRecord[]
+  leaveRequests       LeaveRequest[]
+  inventoryCategories InventoryCategory[]
+  inventoryItems      InventoryItem[]
+  vendors             Vendor[]
+  purchases           Purchase[]
+  stockMovements      StockMovement[]
+  assets              Asset[]
+  expenseCategories   ExpenseCategory[]
+  expenses            Expense[]
+  events              Event[]
+  donationCategories  DonationCategory[]
+  campaigns           Campaign[]
+  pledges             Pledge[]
+  followers           TempleFollow[]
+  volunteers          TempleVolunteer[]
+  halls               Hall[]
+  hallBookings        HallBooking[]
+  files               FileAsset[]
+  auditLogs           AuditLog[]
+
+  @@unique([organizationId, slug])
+  @@index([organizationId, isPublished])
+  @@index([city])
+  @@map("temples")
+}
+
+model TempleImage {
+  id        String   @id @default(uuid())
+  templeId  String
+  fileId    String
+  caption   String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+
+  temple Temple    @relation(fields: [templeId], references: [id], onDelete: Cascade)
+  file   FileAsset @relation(fields: [fileId], references: [id])
+
+  @@map("temple_images")
+}
+
+/// Which designations a temple uses (set by the Super Admin).
+model TempleDesignation {
+  templeId      String
+  designationId String
+  enabledAt     DateTime @default(now())
+
+  temple      Temple      @relation(fields: [templeId], references: [id], onDelete: Cascade)
+  designation Designation @relation(fields: [designationId], references: [id], onDelete: Cascade)
+
+  @@id([templeId, designationId])
+  @@map("temple_designations")
+}
+
+/// Links a user to a temple as ADMIN (Temple Admin) or STAFF (with a designation).
+/// A temple may have more than one ADMIN (e.g. committee) — the API allows it.
+model TempleMember {
+  id               String           @id @default(uuid())
+  organizationId   String
+  templeId         String
+  userId           String
+  memberType       TempleMemberType
+  designationId    String? // required when memberType = STAFF
+  employeeCode     String?
+  joinedOn         DateTime?        @db.Date
+  salaryType       SalaryType       @default(NONE)
+  salaryAmount     Decimal?         @db.Decimal(12, 2)
+  defaultShiftId   String?
+  idProofType      String? // "AADHAAR" | "PAN" | "VOTER_ID"… label only
+  idProofFileId    String? // file only; do NOT store ID numbers
+  emergencyContact String?
+  isActive         Boolean          @default(true)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  temple       Temple       @relation(fields: [templeId], references: [id])
+  user         User         @relation(fields: [userId], references: [id])
+  designation  Designation? @relation(fields: [designationId], references: [id])
+  defaultShift Shift?       @relation(fields: [defaultShiftId], references: [id])
+
+  attendanceRecords AttendanceRecord[]
+  leaveRequests     LeaveRequest[]
+  custodianOf       Asset[]
+
+  @@unique([templeId, userId])
+  @@index([organizationId, templeId, memberType])
+  @@map("temple_members")
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// ATTENDANCE
+// ────────────────────────────────────────────────────────────────────────────
+
+model AttendanceSetting {
+  templeId          String    @id
+  qrToken           String    @unique @default(uuid()) // printed as QR at the temple; rotate to invalidate
+  qrRotatedAt       DateTime?
+  geoFenceEnabled   Boolean   @default(false)
+  geoFenceRadiusM   Int       @default(200)
+  lateAfterMinutes  Int       @default(15)
+  halfDayAfterHours Float     @default(4)
+  updatedAt         DateTime  @updatedAt
+
+  temple Temple @relation(fields: [templeId], references: [id], onDelete: Cascade)
+
+  @@map("attendance_settings")
+}
+
+model Shift {
+  id        String   @id @default(uuid())
+  templeId  String
+  name      String // "Morning", "Evening"
+  startTime String // "HH:mm" 24h, temple local time (Asia/Kolkata)
+  endTime   String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  temple  Temple         @relation(fields: [templeId], references: [id])
+  members TempleMember[]
+
+  @@unique([templeId, name])
+  @@map("shifts")
+}
+
+model AttendanceRecord {
+  id             String           @id @default(uuid())
+  organizationId String
+  templeId       String
+  templeMemberId String
+  date           DateTime         @db.Date
+  checkInAt      DateTime?
+  checkOutAt     DateTime?
+  method         AttendanceMethod @default(QR)
+  checkInLat     Float?
+  checkInLng     Float?
+  status         AttendanceStatus @default(PRESENT)
+  markedById     String? // set for MANUAL entries
+  note           String?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  temple   Temple       @relation(fields: [templeId], references: [id])
+  member   TempleMember @relation(fields: [templeMemberId], references: [id])
+  markedBy User?        @relation("AttendanceMarkedBy", fields: [markedById], references: [id])
+
+  @@unique([templeMemberId, date])
+  @@index([templeId, date])
+  @@map("attendance_records")
+}
+
+model LeaveRequest {
+  id             String      @id @default(uuid())
+  organizationId String
+  templeId       String
+  templeMemberId String
+  fromDate       DateTime    @db.Date
+  toDate         DateTime    @db.Date
+  type           LeaveType   @default(CASUAL)
+  reason         String?
+  status         LeaveStatus @default(PENDING)
+  reviewedById   String?
+  reviewedAt     DateTime?
+  reviewNote     String?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  temple     Temple       @relation(fields: [templeId], references: [id])
+  member     TempleMember @relation(fields: [templeMemberId], references: [id])
+  reviewedBy User?        @relation("LeaveReviewedBy", fields: [reviewedById], references: [id])
+
+  @@index([templeId, status])
+  @@map("leave_requests")
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// INVENTORY
+// ────────────────────────────────────────────────────────────────────────────
+
+model InventoryCategory {
+  id        String   @id @default(uuid())
+  templeId  String
+  name      String // Pooja Samagri, Bhojanshala Ration, Utensils…
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  temple Temple          @relation(fields: [templeId], references: [id])
+  items  InventoryItem[]
+
+  @@unique([templeId, name])
+  @@map("inventory_categories")
+}
+
+model InventoryItem {
+  id              String   @id @default(uuid())
+  organizationId  String
+  templeId        String
+  categoryId      String
+  name            String // Kesar, Chandan, Ghee, Dhoop…
+  sku             String?
+  unit            ItemUnit
+  /// Denormalised running balance; ONLY changed inside the same transaction
+  /// that inserts a StockMovement.
+  currentQuantity Decimal  @default(0) @db.Decimal(14, 3)
+  reorderLevel    Decimal? @db.Decimal(14, 3)
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  temple         Temple            @relation(fields: [templeId], references: [id])
+  category       InventoryCategory @relation(fields: [categoryId], references: [id])
+  movements      StockMovement[]
+  purchaseItems  PurchaseItem[]
+
+  @@unique([templeId, name])
+  @@map("inventory_items")
+}
+
+model Vendor {
+  id            String   @id @default(uuid())
+  templeId      String
+  name          String
+  contactPerson String?
+  phone         String?
+  email         String?
+  gstNumber     String?
+  address       String?
+  isActive      Boolean  @default(true)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  temple    Temple     @relation(fields: [templeId], references: [id])
+  purchases Purchase[]
+
+  @@unique([templeId, name])
+  @@map("vendors")
+}
+
+model Purchase {
+  id             String      @id @default(uuid())
+  organizationId String
+  templeId       String
+  vendorId       String?
+  purchaseDate   DateTime    @db.Date
+  billNumber     String?
+  totalAmount    Decimal     @db.Decimal(14, 2)
+  paymentMode    PaymentMode @default(CASH)
+  billFileId     String?
+  notes          String?
+  createdById    String
+  createdAt      DateTime    @default(now())
+
+  temple    Temple          @relation(fields: [templeId], references: [id])
+  vendor    Vendor?         @relation(fields: [vendorId], references: [id])
+  billFile  FileAsset?      @relation("PurchaseBill", fields: [billFileId], references: [id])
+  createdBy User            @relation("PurchaseCreatedBy", fields: [createdById], references: [id])
+  items     PurchaseItem[]
+  movements StockMovement[]
+
+  @@index([templeId, purchaseDate])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id         String  @id @default(uuid())
+  purchaseId String
+  itemId     String
+  quantity   Decimal @db.Decimal(14, 3)
+  unitPrice  Decimal @db.Decimal(14, 2)
+  amount     Decimal @db.Decimal(14, 2)
+
+  purchase Purchase      @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  item     InventoryItem @relation(fields: [itemId], references: [id])
+
+  @@map("purchase_items")
+}
+
+/// Append-only ledger. Never update or delete rows; correct with *_ADJUSTMENT.
+model StockMovement {
+  id             String            @id @default(uuid())
+  organizationId String
+  templeId       String
+  itemId         String
+  type           StockMovementType
+  quantity       Decimal           @db.Decimal(14, 3) // always positive; direction from type
+  balanceAfter   Decimal           @db.Decimal(14, 3)
+  purchaseId     String?
+  note           String?
+  performedById  String
+  createdAt      DateTime          @default(now())
+
+  temple      Temple        @relation(fields: [templeId], references: [id])
+  item        InventoryItem @relation(fields: [itemId], references: [id])
+  purchase    Purchase?     @relation(fields: [purchaseId], references: [id])
+  performedBy User          @relation("StockPerformedBy", fields: [performedById], references: [id])
+
+  @@index([templeId, itemId, createdAt])
+  @@map("stock_movements")
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// ASSETS
+// ────────────────────────────────────────────────────────────────────────────
+
+model Asset {
+  id                String        @id @default(uuid())
+  organizationId    String
+  templeId          String
+  assetCode         String // printed tag, unique per temple
+  name              String
+  category          AssetCategory
+  description       String?
+  weightGrams       Decimal?      @db.Decimal(12, 3)
+  estimatedValue    Decimal?      @db.Decimal(14, 2)
+  acquiredOn        DateTime?     @db.Date
+  acquiredFrom      String? // "Purchase", "Donated by …"
+  custodianMemberId String?
+  location          String?
+  status            AssetStatus   @default(IN_USE)
+  isActive          Boolean       @default(true)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  temple        Temple              @relation(fields: [templeId], references: [id])
+  custodian     TempleMember?       @relation(fields: [custodianMemberId], references: [id])
+  photos        AssetPhoto[]
+  verifications AssetVerification[]
+
+  @@unique([templeId, assetCode])
+  @@map("assets")
+}
+
+model AssetPhoto {
+  id        String   @id @default(uuid())
+  assetId   String
+  fileId    String
+  createdAt DateTime @default(now())
+
+  asset Asset     @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  file  FileAsset @relation(fields: [fileId], references: [id])
+
+  @@map("asset_photos")
+}
+
+model AssetVerification {
+  id           String             @id @default(uuid())
+  assetId      String
+  result       VerificationResult
+  note         String?
+  verifiedById String
+  verifiedAt   DateTime           @default(now())
+
+  asset      Asset @relation(fields: [assetId], references: [id])
+  verifiedBy User  @relation("AssetVerifiedBy", fields: [verifiedById], references: [id])
+
+  @@map("asset_verifications")
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// EXPENSES
+// ────────────────────────────────────────────────────────────────────────────
+
+model ExpenseCategory {
+  id        String   @id @default(uuid())
+  templeId  String
+  name      String // Electricity, Salaries, Maintenance, Pooja Samagri…
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  temple   Temple    @relation(fields: [templeId], references: [id])
+  expenses Expense[]
+
+  @@unique([templeId, name])
+  @@map("expense_categories")
+}
+
+model Expense {
+  id             String        @id @default(uuid())
+  organizationId String
+  templeId       String
+  categoryId     String
+  amount         Decimal       @db.Decimal(14, 2)
+  expenseDate    DateTime      @db.Date
+  paidTo         String?
+  paymentMode    PaymentMode   @default(CASH)
+  description    String?
+  billFileId     String?
+  status         ExpenseStatus @default(PENDING)
+  createdById    String
+  reviewedById   String?
+  reviewedAt     DateTime?
+  reviewNote     String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  temple     Temple          @relation(fields: [templeId], references: [id])
+  category   ExpenseCategory @relation(fields: [categoryId], references: [id])
+  billFile   FileAsset?      @relation("ExpenseBill", fields: [billFileId], references: [id])
+  createdBy  User            @relation("ExpenseCreatedBy", fields: [createdById], references: [id])
+  reviewedBy User?           @relation("ExpenseReviewedBy", fields: [reviewedById], references: [id])
+
+  @@index([templeId, status, expenseDate])
+  @@map("expenses")
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// EVENTS
+// ────────────────────────────────────────────────────────────────────────────
+
+model Event {
+  id                  String    @id @default(uuid())
+  organizationId      String
+  templeId            String
+  title               String
+  slug                String
+  description         String?
+  type                EventType @default(FESTIVAL)
+  startsAt            DateTime
+  endsAt              DateTime?
+  venue               String?
+  coverImageFileId    String?
+  registrationEnabled Boolean   @default(false)
+  maxRegistrations    Int?
+  isPublished         Boolean   @default(false)
+  createdById         String
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  temple        Temple              @relation(fields: [templeId], references: [id])
+  coverImage    FileAsset?          @relation("EventCover", fields: [coverImageFileId], references: [id])
+  createdBy     User                @relation("EventCreatedBy", fields: [createdById], references: [id])
+  registrations EventRegistration[]
+
+  @@unique([templeId, slug])
+  @@index([templeId, startsAt])
+  @@map("events")
+}
+
+model EventRegistration {
+  id          String                  @id @default(uuid())
+  eventId     String
+  userId      String? // set when a logged-in devotee registers
+  name        String
+  phone       String
+  attendees   Int                     @default(1)
+  asVolunteer Boolean                 @default(false)
+  status      EventRegistrationStatus @default(REGISTERED)
+  createdAt   DateTime                @default(now())
+
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  user  User? @relation(fields: [userId], references: [id])
+
+  @@unique([eventId, phone])
+  @@map("event_registrations")
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// CAMPAIGNS & PLEDGES  (donation payments arrive in Phase 2)
+// ────────────────────────────────────────────────────────────────────────────
+
+/// templeId null = organisation-wide default category (Jirnoddhar, Jeev Daya…)
+model DonationCategory {
+  id             String   @id @default(uuid())
+  organizationId String
+  templeId       String?
+  name           String
+  description    String?
+  isActive       Boolean  @default(true)
+  sortOrder      Int      @default(0)
+  createdAt      DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  temple       Temple?      @relation(fields: [templeId], references: [id])
+  campaigns    Campaign[]
+
+  @@unique([organizationId, templeId, name])
+  @@map("donation_categories")
+}
+
+model Campaign {
+  id               String            @id @default(uuid())
+  organizationId   String
+  templeId         String
+  type             CampaignType
+  occasion         CampaignOccasion  @default(GENERAL)
+  title            String
+  slug             String
+  story            String
+  categoryId       String?
+  goalAmount       Decimal?          @db.Decimal(14, 2)
+  /// e.g. [501, 1100, 2100, 5100]
+  suggestedAmounts Json?
+  startDate        DateTime          @db.Date
+  endDate          DateTime?         @db.Date
+  coverImageFileId String?
+  status           CampaignStatus    @default(DRAFT)
+  allowAnonymous   Boolean           @default(true)
+  showDonorWall    Boolean           @default(true)
+  isFeatured       Boolean           @default(false)
+  createdById      String
+  reviewedById     String?
+  reviewedAt       DateTime?
+  rejectionReason  String?
+  /// Denormalised totals, updated in the same transaction as the pledge / donation.
+  pledgedAmount    Decimal           @default(0) @db.Decimal(14, 2)
+  pledgeCount      Int               @default(0)
+  raisedAmount     Decimal           @default(0) @db.Decimal(14, 2) // Phase 2
+  donorCount       Int               @default(0) // Phase 2
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  organization  Organization            @relation(fields: [organizationId], references: [id])
+  temple        Temple                  @relation(fields: [templeId], references: [id])
+  category      DonationCategory?       @relation(fields: [categoryId], references: [id])
+  coverImage    FileAsset?              @relation("CampaignCover", fields: [coverImageFileId], references: [id])
+  createdBy     User                    @relation("CampaignCreatedBy", fields: [createdById], references: [id])
+  reviewedBy    User?                   @relation("CampaignReviewedBy", fields: [reviewedById], references: [id])
+  images        CampaignImage[]
+  statusHistory CampaignStatusHistory[]
+  pledges       Pledge[]
+  volunteers    CampaignVolunteer[]
+  hallBookings  HallBooking[]
+
+  @@unique([templeId, slug])
+  @@index([organizationId, status])
+  @@index([templeId, type, status])
+  @@index([createdById])
+  @@map("campaigns")
+}
+
+model CampaignImage {
+  id         String @id @default(uuid())
+  campaignId String
+  fileId     String
+  sortOrder  Int    @default(0)
+
+  campaign Campaign  @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  file     FileAsset @relation(fields: [fileId], references: [id])
+
+  @@map("campaign_images")
+}
+
+/// Timeline of a campaign (submitted, approved, rejected, paused…).
+model CampaignStatusHistory {
+  id          String          @id @default(uuid())
+  campaignId  String
+  fromStatus  CampaignStatus?
+  toStatus    CampaignStatus
+  note        String?
+  changedById String?
+  createdAt   DateTime        @default(now())
+
+  campaign  Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  changedBy User?    @relation(fields: [changedById], references: [id])
+
+  @@index([campaignId, createdAt])
+  @@map("campaign_status_history")
+}
+
+/// Phase 1 "Pledge support": intent to give. Phase 2 links a payment and sets FULFILLED.
+model Pledge {
+  id             String       @id @default(uuid())
+  organizationId String
+  templeId       String
+  campaignId     String
+  userId         String? // logged-in devotee, else guest
+  name           String
+  phone          String
+  email          String?
+  amount         Decimal      @db.Decimal(14, 2)
+  message        String?
+  isAnonymous    Boolean      @default(false)
+  status         PledgeStatus @default(PLEDGED)
+  remindedAt     DateTime?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  temple       Temple       @relation(fields: [templeId], references: [id])
+  campaign     Campaign     @relation(fields: [campaignId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id])
+
+  @@index([campaignId, status])
+  @@index([phone])
+  @@map("pledges")
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// DEVOTEES & VOLUNTEERS
+// ────────────────────────────────────────────────────────────────────────────
+
+model DevoteeProfile {
+  userId             String    @id
+  city               String?
+  addressLine        String?
+  dateOfBirth        DateTime? @db.Date
+  anniversaryDate    DateTime? @db.Date
+  preferredLanguage  String?   @default("hi")
+  whatsappOptIn      Boolean   @default(false)
+  emailOptIn         Boolean   @default(false)
+  termsAcceptedAt    DateTime? // consent captured at signup (DPDP)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("devotee_profiles")
+}
+
+/// "My Temples" for a devotee.
+model TempleFollow {
+  userId    String
+  templeId  String
+  source    FollowSource @default(FOLLOWED)
+  createdAt DateTime     @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  temple Temple @relation(fields: [templeId], references: [id], onDelete: Cascade)
+
+  @@id([userId, templeId])
+  @@index([templeId])
+  @@map("temple_follows")
+}
+
+/// A devotee who has opted in to volunteer (seva).
+model VolunteerProfile {
+  userId       String   @id
+  skills       String[] // "Crowd management", "Cooking", "Photography"…
+  availability String? // free text: "Weekends", "Evenings"
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  temples      TempleVolunteer[]
+  applications CampaignVolunteer[]
+
+  @@map("volunteer_profiles")
+}
+
+/// Volunteer registered with a temple (self-applied or added by the temple).
+model TempleVolunteer {
+  id                 String          @id @default(uuid())
+  templeId           String
+  volunteerProfileId String
+  status             VolunteerStatus @default(PENDING)
+  addedById          String? // set when the temple added them
+  joinedAt           DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  temple    Temple           @relation(fields: [templeId], references: [id])
+  volunteer VolunteerProfile @relation(fields: [volunteerProfileId], references: [userId])
+  addedBy   User?            @relation("VolunteerAddedBy", fields: [addedById], references: [id])
+
+  @@unique([templeId, volunteerProfileId])
+  @@map("temple_volunteers")
+}
+
+/// Volunteer signs up to help with a campaign.
+model CampaignVolunteer {
+  id                 String                     @id @default(uuid())
+  campaignId         String
+  volunteerProfileId String
+  roleNote           String?
+  status             VolunteerApplicationStatus @default(APPLIED)
+  reviewedById       String?
+  reviewedAt         DateTime?
+  createdAt          DateTime                   @default(now())
+
+  campaign   Campaign         @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  volunteer  VolunteerProfile @relation(fields: [volunteerProfileId], references: [userId])
+  reviewedBy User?            @relation("VolunteerAppReviewedBy", fields: [reviewedById], references: [id])
+
+  @@unique([campaignId, volunteerProfileId])
+  @@map("campaign_volunteers")
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// HALLS & BOOKING REQUESTS  (payment for bookings arrives in Phase 2)
+// ────────────────────────────────────────────────────────────────────────────
+
+model Hall {
+  id                String   @id @default(uuid())
+  templeId          String
+  name              String
+  type              HallType @default(HALL)
+  capacity          Int?
+  description       String?
+  amenities         String[]
+  suggestedDonation Decimal? @db.Decimal(14, 2)
+  coverImageFileId  String?
+  isBookable        Boolean  @default(true)
+  isActive          Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  temple     Temple        @relation(fields: [templeId], references: [id])
+  coverImage FileAsset?    @relation("HallCover", fields: [coverImageFileId], references: [id])
+  slots      HallSlot[]
+  bookings   HallBooking[]
+
+  @@unique([templeId, name])
+  @@map("halls")
+}
+
+/// Bookable slots per hall: Morning 08:00–13:00, Evening 16:00–21:00, Full day…
+model HallSlot {
+  id        String  @id @default(uuid())
+  hallId    String
+  name      String
+  startTime String // "HH:mm"
+  endTime   String
+  isActive  Boolean @default(true)
+
+  hall     Hall          @relation(fields: [hallId], references: [id], onDelete: Cascade)
+  bookings HallBooking[]
+
+  @@unique([hallId, name])
+  @@map("hall_slots")
+}
+
+/// Conflict rule: at most ONE APPROVED booking per (hallId, slotId, bookingDate).
+/// Enforced in the service inside a transaction AND by a partial unique index
+/// added in a raw SQL migration:
+///   CREATE UNIQUE INDEX hall_bookings_approved_unique
+///   ON hall_bookings ("hallId", "slotId", "bookingDate") WHERE status = 'APPROVED';
+model HallBooking {
+  id                    String            @id @default(uuid())
+  organizationId        String
+  templeId              String
+  hallId                String
+  slotId                String
+  bookingDate           DateTime          @db.Date
+  occasion              CampaignOccasion  @default(OTHER)
+  purpose               String?
+  guestCount            Int?
+  requestedById         String
+  contactName           String
+  contactPhone          String
+  offeredDonationAmount Decimal?          @db.Decimal(14, 2)
+  linkedCampaignId      String? // optional personal campaign for the same occasion
+  status                HallBookingStatus @default(PENDING)
+  reviewedById          String?
+  reviewedAt            DateTime?
+  reviewNote            String?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  temple         Temple       @relation(fields: [templeId], references: [id])
+  hall           Hall         @relation(fields: [hallId], references: [id])
+  slot           HallSlot     @relation(fields: [slotId], references: [id])
+  requestedBy    User         @relation("BookingRequestedBy", fields: [requestedById], references: [id])
+  reviewedBy     User?        @relation("BookingReviewedBy", fields: [reviewedById], references: [id])
+  linkedCampaign Campaign?    @relation(fields: [linkedCampaignId], references: [id])
+
+  @@index([hallId, bookingDate, status])
+  @@index([templeId, status])
+  @@index([requestedById])
+  @@map("hall_bookings")
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// FILES, NOTIFICATIONS, AUDIT
+// ────────────────────────────────────────────────────────────────────────────
+
+model FileAsset {
+  id             String      @id @default(uuid())
+  organizationId String
+  templeId       String?
+  uploadedById   String
+  purpose        FilePurpose
+  storageKey     String      @unique // path in local disk / S3 bucket
+  url            String
+  mimeType       String
+  sizeBytes      Int
+  isPublic       Boolean     @default(false) // public = temple/campaign/event/hall images
+  createdAt      DateTime    @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  temple       Temple?      @relation(fields: [templeId], references: [id])
+  uploadedBy   User         @relation(fields: [uploadedById], references: [id])
+
+  templeImages   TempleImage[]
+  assetPhotos    AssetPhoto[]
+  campaignImages CampaignImage[]
+  campaignCovers Campaign[]      @relation("CampaignCover")
+  eventCovers    Event[]         @relation("EventCover")
+  hallCovers     Hall[]          @relation("HallCover")
+  expenseBills   Expense[]       @relation("ExpenseBill")
+  purchaseBills  Purchase[]      @relation("PurchaseBill")
+
+  @@index([organizationId, purpose])
+  @@map("file_assets")
+}
+
+/// Outbox: services insert rows; a scheduled worker sends them.
+model Notification {
+  id             String              @id @default(uuid())
+  organizationId String
+  userId         String? // recipient user (also drives IN_APP inbox)
+  channel        NotificationChannel
+  templateKey    String // "campaign.approved", "booking.rejected"…
+  toAddress      String? // email / phone for EMAIL, WHATSAPP, SMS
+  title          String?
+  body           String?
+  payload        Json?
+  status         NotificationStatus  @default(PENDING)
+  attempts       Int                 @default(0)
+  lastError      String?
+  sentAt         DateTime?
+  readAt         DateTime?
+  createdAt      DateTime            @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id])
+  user         User?        @relation(fields: [userId], references: [id])
+
+  @@index([status, createdAt])
+  @@index([userId, channel, readAt])
+  @@map("notifications")
+}
+
+/// Single audit trail (replaces the CRM's UserAuditLog + OrganizationAuditLog).
+model AuditLog {
+  id             String   @id @default(uuid())
+  organizationId String?
+  templeId       String?
+  actorId        String?
+  action         String // "designation.permissions.updated", "campaign.approved"…
+  entityType     String // "Designation", "Campaign"…
+  entityId       String?
+  before         Json?
+  after          Json?
+  ip             String?
+  createdAt      DateTime @default(now())
+
+  organization Organization? @relation(fields: [organizationId], references: [id])
+  temple       Temple?       @relation(fields: [templeId], references: [id])
+  actor        User?         @relation(fields: [actorId], references: [id])
+
+  @@index([organizationId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
 }

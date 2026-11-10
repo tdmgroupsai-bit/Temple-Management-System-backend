@@ -1,0 +1,27 @@
+# Local development database (Postgres 16).
+#   docker compose up -d
+# Creates two databases: jain_temple (app) and jain_temple_test (e2e tests).
+# DB_PORT overrides the host port when 5432 is already taken on your machine.
+services:
+  jain-temple-db:
+    image: postgres:16-alpine
+    container_name: jain-temple-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: jain_temple
+      POSTGRES_PASSWORD: jain_temple
+      POSTGRES_DB: jain_temple
+    ports:
+      - '${DB_PORT:-5432}:5432'
+    volumes:
+      - jain-temple-pgdata:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U jain_temple -d jain_temple']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  jain-temple-pgdata:
+    name: jain-temple-pgdata

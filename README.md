@@ -14,8 +14,9 @@ Stack: NestJS 10, Prisma 5, PostgreSQL, JWT auth with refresh-token rotation.
 
 ```bash
 npm install
-cp .env.example .env          # then edit DATABASE_URL / JWT_ACCESS_SECRET
-npx prisma db push            # interim; Stage 2 adds migrations
+cp .env.example .env          # then set JWT_ACCESS_SECRET
+docker compose up -d          # Postgres 16 (databases jain_temple + jain_temple_test)
+npm run prisma:deploy         # apply migrations
 npm run prisma:seed
 npm run start:dev             # http://localhost:3000, Swagger at /api/docs
 ```
