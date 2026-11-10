@@ -188,3 +188,38 @@ Postgres 16 container.
     use it.
 34. **Unit test speed.** ts-jest runs with `isolatedModules` (no type-check in tests); `npm run build`
     and ESLint already type-check everything.
+
+---
+
+## Stage 4: admin modules
+
+35. **404 vs 403 inside one organisation.** §3.2 asks for 404 on other tenants' temples, and §14 e2e
+    test 4 expects 404 when Temple 1 staff call Temple 2 routes in the *same* organisation. So a
+    temple where the caller holds no permission at all answers 404. Holding some permissions there
+    but not the required ones answers 403 `PERMISSION_DENIED` with the missing keys. Role-only
+    temple routes (Super Admin: deactivate/reactivate, admins, enabled designations) skip that check,
+    so an inactive temple can still be reactivated.
+36. **Every write is audited.** §10 says "all write endpoints are audited unless noted", which is
+    wider than the §11.12 list, so shifts, images, categories etc. are audited as well.
+    Action names follow `entity.verb`.
+37. **Temple limit** counts active temples; reactivating a temple checks it again.
+38. **Temple admins.** A new temple starts with no admin; the last-admin rule (409
+    `LAST_TEMPLE_ADMIN`) applies to removals. Removing an admin deactivates only the membership, not
+    the user.
+39. **Adding staff with an existing account.** The phone is matched first, then the email. An
+    existing STAFF user gets a new membership. A DEVOTEE is promoted to STAFF ("one person = one
+    account per organisation"; the role change ends their sessions). Admin accounts → 409. An
+    existing account's email/password is never overwritten, only filled in when empty.
+40. **Staff PATCH** edits membership fields and first/last name. Email and phone are not changed
+    there, because one account can be staff at several temples.
+41. **Designations.** Renaming regenerates the slug. `?reassignTo=` must name an active designation
+    that is enabled at every temple where the old one is held; otherwise 400
+    `DESIGNATION_NOT_ENABLED` (moving staff to a designation that grants nothing there would
+    silently strip their access). Only active designations can be enabled for a temple.
+42. **`GET /permissions`** returns the catalog grouped by `group` in the standard paginated shape
+    (`items` are groups); deprecated keys are hidden.
+43. **Org profile** (`PATCH /org`) also allows `name`, `contactEmail` and `contactPhone`; plan and
+    limits stay with the platform owner.
+44. **Self-deactivation** of a Super Admin is refused with 403 `PERMISSION_DENIED`.
+45. **`GET /temples`** is for organisation roles; the platform owner reads temples by id.
+    `GET /temples/:id/staff` lists STAFF memberships only; admins are under `/admins`.

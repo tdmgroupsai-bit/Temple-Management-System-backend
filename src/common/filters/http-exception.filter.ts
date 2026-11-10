@@ -42,6 +42,11 @@ export class HttpExceptionFilter implements ExceptionFilter {
     } else if (exception instanceof Prisma.PrismaClientKnownRequestError && exception.code === 'P2025') {
       status = HttpStatus.NOT_FOUND;
       message = 'Not found';
+    } else if (exception instanceof Prisma.PrismaClientKnownRequestError && exception.code === 'P2002') {
+      // Unique constraint: a duplicate name/slug/email that a service did not pre-check.
+      status = HttpStatus.CONFLICT;
+      const target = (exception.meta?.target as string[] | string | undefined) ?? [];
+      message = `A record with this ${[target].flat().join(', ') || 'value'} already exists`;
     } else if (exception instanceof Error) {
       this.logger.error(exception.message, exception.stack);
       if (process.env.NODE_ENV !== 'production') message = exception.message;

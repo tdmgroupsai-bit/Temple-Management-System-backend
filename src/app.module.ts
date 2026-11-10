@@ -14,7 +14,11 @@ import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { FilesModule } from './modules/files/files.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { OrganizationModule } from './modules/organization/organization.module';
 import { PlatformModule } from './modules/platform/platform.module';
+import { RbacModule } from './modules/rbac/rbac.module';
+import { StaffModule } from './modules/staff/staff.module';
+import { TemplesModule } from './modules/temples/temples.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -31,6 +35,10 @@ import { PrismaModule } from './prisma/prisma.module';
     HealthModule,
     AuthModule,
     PlatformModule,
+    OrganizationModule,
+    RbacModule,
+    TemplesModule,
+    StaffModule,
   ],
   providers: [
     // Order matters: throttle, authenticate, then role and temple-permission checks.
