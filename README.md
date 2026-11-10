@@ -171,3 +171,22 @@ instance** of the backend.
 
 `Dockerfile` builds a production image (`node dist/src/main`). Run the migrations with
 `npx prisma migrate deploy` before starting a new version.
+
+## Test console (frontend)
+
+A separate project, `Temple_Management_Frontend` (next to this folder), is a simple web console for
+testing every module. It is plain HTML/CSS/JS with no build step:
+
+```bash
+cd ../Temple_Management_Frontend
+npm start                       # http://localhost:5173
+```
+
+The two are linked only through CORS. In this backend's `.env`:
+
+```
+CORS_ORIGINS=http://localhost:5173
+```
+
+(`PUBLIC_WEB_BASE_URL` already points to `http://localhost:5173`, so campaign share links open in
+the console.)

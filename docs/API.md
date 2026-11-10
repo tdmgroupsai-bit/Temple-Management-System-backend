@@ -183,7 +183,7 @@ read through `GET /files/:fileId/download`.
 | Scope | Limit |
 |---|---|
 | Every route | 100 requests per minute per IP |
-| `/auth/*` | 20 per minute per IP |
+| `/auth/*` except `GET /auth/me` | 20 per minute per IP |
 | `POST /auth/otp/request` | 10 per hour per IP, and 3 codes per phone per 10 minutes |
 | Public pledges | 5 per hour per IP |
 | Public event registrations | 10 per minute per IP |

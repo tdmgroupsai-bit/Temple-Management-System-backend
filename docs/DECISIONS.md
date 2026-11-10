@@ -367,3 +367,15 @@ Postgres 16 container.
     create, PATCH one. A single-record GET exists where a detail screen needs it (vendors, halls,
     purchases, assets, expenses, events, campaigns, staff, designations), not for small lookup lists
     (categories, slots, shifts).
+
+---
+
+## After Phase 1: test console
+
+83. **`GET /auth/me` uses the general rate limit** (100/min per IP), not the strict `/auth/*` limit
+    (20/min). It is a read for an already logged-in user and frontends call it on navigation to
+    refresh menus; with the strict limit a normal session was throttled, which also blocked the next
+    logins. Login, phone-code, refresh, logout and change-password keep the strict limit.
+84. **Frontend.** A separate test console lives outside this repository
+    (`Temple_Management_Frontend`, plain HTML/CSS/JS on port 5173). The two are linked only through
+    CORS: set `CORS_ORIGINS=http://localhost:5173` in `.env`.

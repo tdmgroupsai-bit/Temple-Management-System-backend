@@ -13,6 +13,8 @@ export const throttlerOptions: ThrottlerModuleOptions = {
 
 /** Stricter per-route limits, used with @Throttle(). */
 export const THROTTLE = {
+  /** Same as the global limit; used to opt one route out of a stricter controller-wide limit. */
+  general: { default: { limit: 100, ttl: MINUTE } },
   /** /auth/login, /auth/refresh, /auth/otp/verify… */
   auth: { default: { limit: 20, ttl: MINUTE } },
   /** /auth/otp/request: 10 per IP per hour (§9). */

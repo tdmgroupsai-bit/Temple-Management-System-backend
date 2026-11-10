@@ -77,7 +77,9 @@ export class AuthController {
     return this.auth.changePassword(user, dto);
   }
 
+  // A read for a logged-in user, called by frontends on navigation: general limit, not the login limit.
   @ApiBearerAuth('access-token')
+  @Throttle(THROTTLE.general)
   @Get('me')
   @ApiOperation({ summary: 'Me: user, organisation, temple memberships with permissions, volunteer flag' })
   @ApiOkResponse({ type: MeResponseDto })
