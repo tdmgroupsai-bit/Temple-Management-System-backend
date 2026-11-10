@@ -14,16 +14,21 @@ import { AssetsModule } from './modules/assets/assets.module';
 import { AttendanceModule } from './modules/attendance/attendance.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { CampaignsModule } from './modules/campaigns/campaigns.module';
+import { DevoteesModule } from './modules/devotees/devotees.module';
 import { EventsModule } from './modules/events/events.module';
 import { ExpensesModule } from './modules/expenses/expenses.module';
 import { FilesModule } from './modules/files/files.module';
+import { HallsModule } from './modules/halls/halls.module';
 import { InventoryModule } from './modules/inventory/inventory.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OrganizationModule } from './modules/organization/organization.module';
 import { PlatformModule } from './modules/platform/platform.module';
+import { PublicModule } from './modules/public/public.module';
 import { RbacModule } from './modules/rbac/rbac.module';
 import { StaffModule } from './modules/staff/staff.module';
 import { TemplesModule } from './modules/temples/temples.module';
+import { VolunteersModule } from './modules/volunteers/volunteers.module';
 import { PrismaModule } from './prisma/prisma.module';
 
 @Module({
@@ -49,6 +54,11 @@ import { PrismaModule } from './prisma/prisma.module';
     AssetsModule,
     ExpensesModule,
     EventsModule,
+    CampaignsModule,
+    HallsModule,
+    VolunteersModule,
+    DevoteesModule,
+    PublicModule,
   ],
   providers: [
     // Order matters: throttle, authenticate, then role and temple-permission checks.

@@ -259,3 +259,46 @@ Postgres 16 container.
     expense.
 57. **Events.** The slug is generated once from the title and stays fixed when the title changes,
     so shared links keep working. `GET …/events` also accepts `when=upcoming|past`.
+
+---
+
+## Stage 6: community modules
+
+58. **Personal campaign images.** §11.4 lets the devotee edit "images" after approval, but §10.14 has
+    no image route under `/me`. So `POST/PATCH /me/campaigns` (and a reviewer's PATCH) accept
+    `imageFileIds`, which replaces the gallery. Temple campaigns use the `…/images` routes.
+59. **Who edits a campaign when.** Temple campaigns: `campaign.manage`, in DRAFT, SCHEDULED, LIVE or
+    PAUSED. Personal campaigns from the temple side: `campaign.review`, only while PENDING_APPROVAL.
+    The devotee: anything while PENDING_APPROVAL (it stays pending) or REJECTED (it is resubmitted;
+    the 3-pending limit and the temple's `allowPersonalCampaigns` are checked again and reviewers
+    are notified again); after approval only story and images (400 `FIELD_LOCKED`).
+60. **Campaign slugs** are generated once from the title and stay fixed.
+61. **Status actions.** PUBLISH needs `campaign.manage` (temple campaigns only). PAUSE/RESUME/CLOSE:
+    `campaign.manage` or `campaign.review` on temple campaigns, `campaign.review` on personal ones.
+    The creator is notified of pause/close/approve/reject unless they did it themselves.
+62. **Pledges.** The 10-minute duplicate check counts any pledge from that phone to that campaign,
+    under a Postgres advisory lock per campaign+phone. A logged-in caller from another
+    organisation pledges as a guest. The thank-you goes to the pledger's phone (WhatsApp when
+    configured, else SMS); a personal campaign's creator gets an IN_APP `pledge.received`. A paused
+    campaign is hidden from public reads, but a pledge to it gets 409 `CAMPAIGN_NOT_LIVE` instead of
+    404. Staff REMINDED/CANCELLED works only on PLEDGED/REMINDED pledges, and the optional `note`
+    is kept in the audit log (the table has no note column).
+63. **Hall bookings.** `hasConflict` is true when another PENDING or APPROVED booking wants the same
+    hall + slot + date. Walk-in bookings may be for today; like an approval, they reject competing
+    PENDING requests. The contact defaults to the devotee's name and account phone, and a phone is
+    required. Devotees book, follow and request campaigns only at published, active temples of
+    their organisation.
+64. **Volunteer statuses** move PENDING → ACTIVE/REJECTED, ACTIVE → INACTIVE, INACTIVE/REJECTED →
+    ACTIVE. Re-applying after REJECTED/INACTIVE/WITHDRAWN reopens the existing row (the tables have
+    unique keys). A rejected campaign application uses the `volunteer.rejected` template.
+65. **Event registrations.** `maxRegistrations` counts non-cancelled registrations, not attendees.
+    A cancelled registration for the same phone is reopened, and an advisory lock per event
+    prevents overbooking. Registration is closed (400) when disabled or after the event ended.
+66. **`/me/profile`** also accepts `avatarFileId`, since devotees may upload AVATAR files and no other
+    route would use them.
+67. **Public responses.** The organisation response has no id. Temple ids are included (devotees
+    need them to follow and book). The temple's own contact phone/email are public; users' are
+    never returned. Campaign lists default to LIVE + SCHEDULED + CLOSED, event lists to upcoming.
+    `ogImage` is the cover URL as stored (relative with local storage).
+68. **Follows** keep the source of the first follow (a devotee who followed and later pledged stays
+    FOLLOWED).
