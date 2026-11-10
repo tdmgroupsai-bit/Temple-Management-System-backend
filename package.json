@@ -1,18 +1,18 @@
 {
-  "name": "nestjs-crm-backend",
+  "name": "jain-temple-backend",
   "version": "1.0.0",
-  "description": "High-performance Real Estate CRM backend - NestJS Modular Monolith",
+  "description": "Backend for the Jain Temple Management Platform",
   "private": true,
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
-    "format": "prettier --write \"src/**/*.ts\"",
+    "format": "prettier --write \"{src,test,prisma}/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
     "start:debug": "nest start --debug --watch",
-    "start:prod": "node dist/main",
-    "lint": "eslint \"{src,apps,libs,test}/**/*.ts\" --fix",
-    "test": "node --require ts-node/register/transpile-only --test \"test/**/*.spec.ts\"",
+    "start:prod": "node dist/src/main",
+    "lint": "eslint \"{src,test,prisma}/**/*.ts\" && prettier --check \"{src,test,prisma}/**/*.ts\"",
+    "test": "jest",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:deploy": "prisma migrate deploy",
@@ -29,7 +29,6 @@
     "@nestjs/schedule": "^4.1.2",
     "@nestjs/swagger": "^7.4.0",
     "@prisma/client": "^5.22.0",
-    "archiver": "^7.0.1",
     "bcrypt": "^5.1.1",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.1",
@@ -38,27 +37,56 @@
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1",
-    "web-push": "^3.6.7"
+    "rxjs": "^7.8.1"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@nestjs/cli": "^10.4.5",
     "@nestjs/schematics": "^10.1.4",
     "@types/bcrypt": "^5.0.2",
     "@types/express": "^4.17.21",
+    "@types/jest": "^29.5.14",
     "@types/multer": "^1.4.13",
     "@types/node": "^20.14.15",
     "@types/nodemailer": "^8.0.2",
     "@types/passport-jwt": "^4.0.1",
-    "@types/web-push": "^3.6.4",
+    "@types/supertest": "^6.0.3",
+    "eslint": "^9.39.5",
+    "eslint-config-prettier": "^9.1.2",
+    "globals": "^15.15.0",
+    "jest": "^29.7.0",
+    "prettier": "^3.9.10",
     "prisma": "^5.19.1",
+    "supertest": "^7.3.2",
+    "ts-jest": "^29.4.15",
     "ts-node": "^10.9.2",
-    "typescript": "^5.5.4"
+    "typescript": "^5.5.4",
+    "typescript-eslint": "^8.72.2"
   },
   "prisma": {
     "seed": "node dist/prisma/seed.js"
   },
   "overrides": {
     "multer": "^2.4.0"
+  },
+  "allowScripts": {
+    "bcrypt@5.1.1": true,
+    "prisma@5.22.0": true,
+    "@prisma/client@5.22.0": true,
+    "@prisma/engines@5.22.0": true,
+    "@nestjs/core": false
+  },
+  "jest": {
+    "moduleFileExtensions": [
+      "js",
+      "json",
+      "ts"
+    ],
+    "rootDir": ".",
+    "testRegex": "test/.*.spec.ts$",
+    "transform": {
+      "^.+.ts$": "ts-jest"
+    },
+    "testEnvironment": "node"
   }
 }

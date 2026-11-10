@@ -69,3 +69,46 @@ Postgres 16 container.
    `docs/reference/schema.prisma` before anything could build. Verified identical to spec §8.3.
 4. **Temporary database for Stages 0–1.** Boot checks before Stage 2 use a throwaway Postgres 16
    container (`jt-bootcheck-db`, port 5433). Stage 2 replaces it with `docker-compose.yml`.
+
+---
+
+## Stage 1: clean out and rename
+
+5. **Removed more than §2.1 lists.** Besides the leads, projects, managers, lead webhook, allocation,
+   `platform_IntegrationModule`, mocked metrics and old audit logs, these CRM modules were deleted
+   because Phase 1 does not include them or rebuilds them to the spec: WhatsApp chat/webhooks, call
+   tracking, tasks, web push + CRM in-app notifications (rebuilt as the §11.10 outbox in Stage 3),
+   mail templates (rebuilt as notification templates), email verification, personal access tokens,
+   the in-memory login rate limiter (replaced by `@nestjs/throttler` in Stage 3), user deletion,
+   credential encryption, lead allocation admin and the CRM employee management module. Packages
+   `archiver`, `web-push` and `@types/web-push` went with them.
+6. **Auth routes trimmed to §9.** `auth/super-admin/login`, `verify-email`, `forgot-password` and
+   `reset-password` are gone; §9 does not list them. Password resets are done by a Super Admin
+   (`POST /org/users/:id/reset-password`, Stage 4).
+7. **`GET /health` kept.** It is existing infrastructure for Docker and uptime checks (database ping,
+   no data), not a domain feature.
+8. **Interim schema.** Stage 1 cannot build on the CRM schema once its modules are gone, so
+   `prisma/schema.prisma` holds just `Organization`, `User` and `RefreshToken`, copied from §8.3.
+   The 34 CRM migrations were deleted (no CRM data is migrated); Stage 2 adds the full schema and
+   a fresh initial migration.
+9. **Organisations moved early.** The CRM `organizations` controller became
+   `modules/platform` at `/platform/organizations` for `PLATFORM_OWNER` (§2.1 "keep and move").
+   Suspend and archive already bump `tokenVersion` and revoke refresh tokens.
+10. **Test and lint tooling.** §3.12 and §14 require ESLint + Prettier and Jest + supertest, which the
+    CRM did not have. Added as dev dependencies (not in §3.1's list, but required by the spec):
+    `jest`, `ts-jest`, `@types/jest`, `supertest`, `@types/supertest`, `eslint` 9 (flat config),
+    `@eslint/js`, `typescript-eslint`, `eslint-config-prettier`, `globals`, `prettier` 3
+    (`printWidth` 120, single quotes). `npm run lint` runs ESLint and `prettier --check`; it does not
+    auto-fix (`npm run format` does). ESLint bans `console` (§3.11).
+11. **CORS.** `CORS_ORIGINS` (comma-separated) stays optional; when unset every origin is allowed so
+    local frontends work without setup. Set it in production.
+12. **bcrypt cost 10** (the spec minimum) instead of the CRM's 12, to keep seeding and tests fast.
+13. **Deployment files.** `DEPLOYMENT.md` and `.github/workflows/deploy.yml` deployed to the CRM's own
+    server (`/opt/rcrm-backend`), so they were deleted rather than renamed. The generic `Dockerfile`
+    stays.
+14. **`dotenv`.** `main.ts` no longer imports `dotenv` (an undeclared transitive dependency);
+    `ConfigModule` loads `.env`. `TRUST_PROXY` is applied only when set.
+15. **Rename check.** After Stage 1 the §4.1 grep finds only: this file's history notes, the spec
+    itself, generic package names in `package-lock.json`, `@ApiProperty`, and one comment in the
+    spec's reference schema ("replaces the CRM's UserAuditLog…"), which is kept because §8.1 says to
+    copy the schema exactly.

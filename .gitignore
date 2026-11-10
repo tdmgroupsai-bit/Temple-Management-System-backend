@@ -1,10 +1,8 @@
 node_modules
 dist
+coverage
 .env
-*.zip
+*.log
 
-# Rendered email previews, generated for local review only
-email-previews
-
-# Uploaded project brochures (UPLOADS_DIR) — runtime data, not source
+# Uploaded files (UPLOAD_DIR): runtime data, not source
 uploads

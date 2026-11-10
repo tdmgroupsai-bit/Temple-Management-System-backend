@@ -21,9 +21,7 @@ export class RolesGuard implements CanActivate {
     const user = request.user;
 
     if (!user || !requiredRoles.includes(user.role)) {
-      throw new ForbiddenException(
-        `This action requires one of the following roles: ${requiredRoles.join(', ')}`,
-      );
+      throw new ForbiddenException(`This action requires one of the following roles: ${requiredRoles.join(', ')}`);
     }
 
     return true;

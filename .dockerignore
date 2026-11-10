@@ -4,8 +4,7 @@ dist
 .gitignore
 .env
 *.log
-*.zip
 docs
-LEAD_ALLOCATION_SUMMARY.txt
-trace.txt
 uploads
+test
+coverage

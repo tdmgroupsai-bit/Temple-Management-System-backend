@@ -2,7 +2,7 @@ import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { PrismaService } from '../../prisma/prisma.service';
 
-// Public, for uptime monitors, Docker health checks and the AI connector.
+// Public, for uptime monitors and Docker health checks.
 // Says nothing beyond up/down.
 @ApiTags('health')
 @Controller('health')

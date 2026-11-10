@@ -1,61 +1,75 @@
-import { PrismaClient, UserRole } from '@prisma/client';
+import { Logger } from '@nestjs/common';
+import { PrismaClient, SubscriptionPlan, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 
+// Interim seed (Stage 1): platform owner, demo organisation and its Super Admin.
 const prisma = new PrismaClient();
+const logger = new Logger('Seed');
+const SALT_ROUNDS = 10;
 
-const SALT_ROUNDS = 12;
+async function upsertUser(data: {
+  organizationId: string | null;
+  role: UserRole;
+  email: string;
+  password: string;
+  firstName: string;
+  lastName?: string;
+}) {
+  const existing = await prisma.user.findFirst({ where: { organizationId: data.organizationId, email: data.email } });
+  const passwordHash = await bcrypt.hash(data.password, SALT_ROUNDS);
+  const fields = {
+    role: data.role,
+    passwordHash,
+    firstName: data.firstName,
+    lastName: data.lastName,
+    isActive: true,
+    isDeleted: false,
+  };
+  if (existing) return prisma.user.update({ where: { id: existing.id }, data: fields });
+  return prisma.user.create({ data: { ...fields, organizationId: data.organizationId, email: data.email } });
+}
 
 async function main() {
-  const orgName = 'Demo Realty Group';
+  await upsertUser({
+    organizationId: null,
+    role: UserRole.PLATFORM_OWNER,
+    email: 'owner@platform.local',
+    password: 'Owner@12345',
+    firstName: 'Platform',
+    lastName: 'Owner',
+  });
 
   const organization = await prisma.organization.upsert({
-    where: { id: '00000000-0000-0000-0000-000000000001' },
+    where: { slug: 'demo-jain-trust' },
     update: {},
     create: {
-      id: '00000000-0000-0000-0000-000000000001',
-      name: orgName,
-      slug: 'demo-realty-group',
-      contactEmail: 'contact@demorealty.com',
+      name: 'Shri Jain Shwetambar Trust (Demo)',
+      slug: 'demo-jain-trust',
+      contactEmail: 'office@demojaintrust.org',
       isDemo: true,
-      // The demo org has no admin invite to wait on, so it is seeded already
-      // verified. Organizations created through the CRM start unverified.
-      isVerified: true,
-      verifiedAt: new Date(),
+      plan: SubscriptionPlan.PRO,
+      maxTemples: 10,
+      maxStaff: 200,
     },
   });
 
-  const superAdminPassword = process.env.SUPERADMIN_PASSWORD || 'superadminhumai@crm2026';
-  const superAdminPasswordHash = await bcrypt.hash(superAdminPassword, SALT_ROUNDS);
-  const superAdmin = await prisma.user.upsert({
-    where: {
-      organizationId_email: {
-        organizationId: organization.id,
-        email: 'superadmin@crm.tdmgroups.com',
-      },
-    },
-    update: {
-      passwordHash: superAdminPasswordHash,
-    },
-    create: {
-      organizationId: organization.id,
-      email: 'superadmin@crm.tdmgroups.com',
-      passwordHash: superAdminPasswordHash,
-      firstName: 'Super',
-      lastName: 'Admin',
-      role: UserRole.SUPER_ADMIN,
-    },
+  await upsertUser({
+    organizationId: organization.id,
+    role: UserRole.SUPER_ADMIN,
+    email: 'superadmin@demojaintrust.org',
+    password: 'SuperAdmin@123',
+    firstName: 'Trust',
+    lastName: 'Admin',
   });
 
-  console.log('Seed complete:');
-  console.log(`  Organization: ${organization.name} (${organization.id})`);
-  console.log(`  Super Admin:  ${superAdmin.email}`);
+  logger.log('Seed complete. Credentials:');
+  logger.log('  PLATFORM_OWNER  owner@platform.local / Owner@12345');
+  logger.log('  SUPER_ADMIN     superadmin@demojaintrust.org / SuperAdmin@123 (org slug demo-jain-trust)');
 }
 
 main()
-  .catch((e) => {
-    console.error('Seeding failed:', e);
-    process.exit(1);
+  .catch((error) => {
+    logger.error(error);
+    process.exitCode = 1;
   })
-  .finally(async () => {
-    await prisma.$disconnect();
-  });
+  .finally(() => prisma.$disconnect());
