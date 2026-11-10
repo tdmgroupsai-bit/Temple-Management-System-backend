@@ -1,5 +1,4 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
 import {
   ArrayUnique,
   IsArray,
@@ -13,9 +12,8 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
+import { QueryBoolean } from '../../../common/utils/transforms';
 import { PaginationQueryDto } from '../../../common/utils/pagination';
-
-const toBool = ({ value }: { value: unknown }) => (value === 'true' ? true : value === 'false' ? false : value);
 
 export class CreateDesignationDto {
   @ApiProperty({ example: 'Sevak' })
@@ -76,7 +74,7 @@ export class DeactivateDesignationQueryDto {
 export class ListDesignationsQueryDto extends PaginationQueryDto {
   @ApiPropertyOptional({ example: true })
   @IsOptional()
-  @Transform(toBool)
+  @QueryBoolean()
   @IsBoolean()
   isActive?: boolean;
 

@@ -10,9 +10,14 @@ import { RolesGuard } from './common/guards/roles.guard';
 import { throttlerOptions } from './common/guards/throttler.config';
 import { HealthModule } from './common/health/health.module';
 import { PermissionsModule } from './common/permissions/permissions.module';
+import { AssetsModule } from './modules/assets/assets.module';
+import { AttendanceModule } from './modules/attendance/attendance.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
+import { EventsModule } from './modules/events/events.module';
+import { ExpensesModule } from './modules/expenses/expenses.module';
 import { FilesModule } from './modules/files/files.module';
+import { InventoryModule } from './modules/inventory/inventory.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { OrganizationModule } from './modules/organization/organization.module';
 import { PlatformModule } from './modules/platform/platform.module';
@@ -39,6 +44,11 @@ import { PrismaModule } from './prisma/prisma.module';
     RbacModule,
     TemplesModule,
     StaffModule,
+    AttendanceModule,
+    InventoryModule,
+    AssetsModule,
+    ExpensesModule,
+    EventsModule,
   ],
   providers: [
     // Order matters: throttle, authenticate, then role and temple-permission checks.

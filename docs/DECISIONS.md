@@ -223,3 +223,39 @@ Postgres 16 container.
 44. **Self-deactivation** of a Super Admin is refused with 403 `PERMISSION_DENIED`.
 45. **`GET /temples`** is for organisation roles; the platform owner reads temples by id.
     `GET /temples/:id/staff` lists STAFF memberships only; admins are under `/admins`.
+
+---
+
+## Stage 5: operations modules
+
+46. **Who checks in.** `/attendance/check-in|check-out` need `attendance.mark_own` at the QR's temple
+    and an active membership there (a record belongs to a membership), so STAFF and TEMPLE_ADMIN can
+    use them; a Super Admin without a membership gets 403.
+47. **One record per member per day.** Any existing record for today (including ON_LEAVE or ABSENT)
+    makes a second check-in 409 `ALREADY_CHECKED_IN`; corrections go through the manual entry. A
+    second check-out is 409 `CONFLICT`. With the geo-fence on, missing coordinates are 400
+    `VALIDATION_FAILED`. An inactive default shift counts as no shift.
+48. **QR token privacy.** The settings response never includes `qrToken`; only
+    `GET …/attendance/qr` (attendance.manage) reveals the payload.
+49. **Absent job rows** are `method = MANUAL`, `markedById = null`, note "Marked absent
+    automatically". Approved-leave rows are MANUAL with the approver as `markedById`.
+50. **Documents vs lists.** The monthly sheet, reports, dashboards and availability calendars return
+    one document, not a paginated list; every collection endpoint is paginated. Monthly-sheet rows
+    are STAFF members who are active or have records that month.
+51. **Leaves.** Requesting needs an active membership at the temple; one request covers at most a year.
+    `GET …/leaves` and the own-leave cancel route accept `leave.request` or `leave.approve`.
+52. **Inventory.** Opening stock on item creation is allowed with `inventory.manage` (it is part of
+    creating the item). Movements on inactive items are refused. The movement route needs
+    `stock.out` or `stock.adjust`, then the specific one for the type. Category, item, vendor and
+    shift names are unique case-insensitively per temple.
+53. **Purchases.** Line `amount = quantity × unitPrice` rounded to 2 decimals; the same item may
+    appear on several lines; the vendor must be active.
+54. **Low-stock digest idempotency.** A temple is skipped when a `stock.low_digest` notification
+    with its `templeId` in the payload was already created today (IST).
+55. **Assets.** Generated codes continue from the highest existing `AST-n` of the temple. A FOUND
+    verification leaves the status unchanged.
+56. **Expenses.** Deleting a PENDING expense is a hard delete (it has no history yet) and is
+    audited. Someone who is neither the creator nor holds `expense.view` gets 404 for a single
+    expense.
+57. **Events.** The slug is generated once from the title and stays fixed when the title changes,
+    so shared links keep working. `GET …/events` also accepts `when=upcoming|past`.

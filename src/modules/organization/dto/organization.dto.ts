@@ -1,6 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
-import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsEmail,
@@ -13,11 +12,9 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { LowerCase, QueryBoolean } from '../../../common/utils/transforms';
 import { PaginationQueryDto } from '../../../common/utils/pagination';
 import { IsPhone } from '../../../common/utils/phone';
-
-const lower = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toLowerCase() : value);
-const toBool = ({ value }: { value: unknown }) => (value === 'true' ? true : value === 'false' ? false : value);
 
 export class UpdateOrgProfileDto {
   @ApiPropertyOptional({ example: 'Shri Jain Shwetambar Trust' })
@@ -58,7 +55,7 @@ export class UpdateOrgProfileDto {
 
   @ApiPropertyOptional({ example: 'office@demojaintrust.org' })
   @IsOptional()
-  @Transform(lower)
+  @LowerCase()
   @IsEmail()
   contactEmail?: string;
 
@@ -105,7 +102,7 @@ export class ListOrgUsersQueryDto extends PaginationQueryDto {
 
   @ApiPropertyOptional({ example: true })
   @IsOptional()
-  @Transform(toBool)
+  @QueryBoolean()
   @IsBoolean()
   isActive?: boolean;
 
@@ -117,7 +114,7 @@ export class ListOrgUsersQueryDto extends PaginationQueryDto {
 
 export class CreateSuperAdminDto {
   @ApiProperty({ example: 'trustee2@demojaintrust.org' })
-  @Transform(lower)
+  @LowerCase()
   @IsEmail()
   email!: string;
 

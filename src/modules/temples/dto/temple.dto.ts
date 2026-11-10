@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { JainSect } from '@prisma/client';
-import { Transform, Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayUnique,
@@ -23,12 +23,10 @@ import {
   MinLength,
   ValidateNested,
 } from 'class-validator';
+import { LowerCase, QueryBoolean } from '../../../common/utils/transforms';
 import { TIME_REGEX } from '../../../common/utils/dates';
 import { PaginationQueryDto } from '../../../common/utils/pagination';
 import { IsPhone } from '../../../common/utils/phone';
-
-const lower = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toLowerCase() : value);
-const toBool = ({ value }: { value: unknown }) => (value === 'true' ? true : value === 'false' ? false : value);
 
 export class DarshanTimingDto {
   @ApiProperty({ example: 'Morning darshan' })
@@ -130,7 +128,7 @@ export class CreateTempleDto {
 
   @ApiPropertyOptional({ example: 'parshwanath@demojaintrust.org' })
   @IsOptional()
-  @Transform(lower)
+  @LowerCase()
   @IsEmail()
   email?: string;
 
@@ -168,7 +166,7 @@ export class ListTemplesQueryDto extends PaginationQueryDto {
 
   @ApiPropertyOptional({ example: true })
   @IsOptional()
-  @Transform(toBool)
+  @QueryBoolean()
   @IsBoolean()
   isActive?: boolean;
 
@@ -205,7 +203,7 @@ export class AddTempleAdminDto {
 
   @ApiPropertyOptional({ example: 'admin.parshwanath@demojaintrust.org' })
   @IsOptional()
-  @Transform(lower)
+  @LowerCase()
   @IsEmail()
   email?: string;
 

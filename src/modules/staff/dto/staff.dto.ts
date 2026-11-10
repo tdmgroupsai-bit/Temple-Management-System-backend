@@ -1,6 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { SalaryType } from '@prisma/client';
-import { Transform } from 'class-transformer';
 import {
   IsBoolean,
   IsEmail,
@@ -17,12 +16,10 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { LowerCase, QueryBoolean } from '../../../common/utils/transforms';
 import { DATE_REGEX, TIME_REGEX } from '../../../common/utils/dates';
 import { PaginationQueryDto } from '../../../common/utils/pagination';
 import { IsPhone } from '../../../common/utils/phone';
-
-const lower = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim().toLowerCase() : value);
-const toBool = ({ value }: { value: unknown }) => (value === 'true' ? true : value === 'false' ? false : value);
 
 class StaffMembershipFields {
   @ApiPropertyOptional({ example: 'EMP-014' })
@@ -85,7 +82,7 @@ export class CreateStaffDto extends StaffMembershipFields {
 
   @ApiPropertyOptional({ example: 'munim@demojaintrust.org', description: 'Email and/or phone is required' })
   @IsOptional()
-  @Transform(lower)
+  @LowerCase()
   @IsEmail()
   email?: string;
 
@@ -133,7 +130,7 @@ export class ListStaffQueryDto extends PaginationQueryDto {
 
   @ApiPropertyOptional({ example: true })
   @IsOptional()
-  @Transform(toBool)
+  @QueryBoolean()
   @IsBoolean()
   isActive?: boolean;
 
