@@ -118,7 +118,9 @@ export class CreateTempleDto {
 
   @ApiPropertyOptional({ example: 'https://maps.google.com/?q=22.7196,75.8577' })
   @IsOptional()
-  @IsUrl()
+  // Shown as a link on the public website: only real http(s) addresses.
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true })
+  @MaxLength(500)
   mapUrl?: string;
 
   @ApiPropertyOptional({ example: '+917312345678' })

@@ -81,6 +81,34 @@ export class ChangePasswordDto {
   newPassword!: string;
 }
 
+export class ForgotPasswordDto {
+  @ApiProperty({ example: 'munim@demojaintrust.org' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsEmail()
+  email!: string;
+}
+
+export class ForgotPasswordResponseDto {
+  @ApiProperty({ example: true, description: 'Always true, whether or not the email has an account' })
+  success!: boolean;
+
+  @ApiPropertyOptional({ description: 'Development only, when no SMTP server is set: the reset link' })
+  devResetUrl?: string;
+}
+
+export class ResetPasswordDto {
+  @ApiProperty({ description: 'The token from the emailed link' })
+  @IsString()
+  @Length(64, 64)
+  token!: string;
+
+  @ApiProperty({ example: 'NewSecret@2026', minLength: 8 })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(128)
+  newPassword!: string;
+}
+
 export class RefreshTokenDto {
   @ApiProperty({ description: 'The opaque refresh token issued at login' })
   @IsString()

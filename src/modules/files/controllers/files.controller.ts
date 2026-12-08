@@ -1,7 +1,9 @@
 import { Body, Controller, Get, Param, ParseUUIDPipe, Post, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiCreatedResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
 import { Response } from 'express';
+import { THROTTLE } from '../../../common/guards/throttler.config';
 import { AuthenticatedUser, CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { ORG_ROLES, Roles } from '../../../common/decorators/roles.decorator';
 import { FileResponseDto, UploadFileDto } from '../dto/file.dto';
@@ -15,7 +17,14 @@ export class FilesController {
   constructor(private readonly files: FilesService) {}
 
   @Post()
-  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: MAX_FILE_BYTES } }))
+  // Every multipart limit is set: without them a request with thousands of large text fields is
+  // buffered in memory before validation runs and can take the server down.
+  @UseInterceptors(
+    FileInterceptor('file', {
+      limits: { fileSize: MAX_FILE_BYTES, files: 1, fields: 4, parts: 6, fieldSize: 200, fieldNameSize: 50 },
+    }),
+  )
+  @Throttle(THROTTLE.upload)
   @ApiConsumes('multipart/form-data')
   @ApiBody({ type: UploadFileDto })
   @ApiOperation({ summary: 'Upload a file (max 5 MB; JPEG/PNG/WebP, PDF only for bills and ID proofs)' })
@@ -44,7 +53,9 @@ export class FilesController {
       return;
     }
     res.setHeader('Content-Type', file.mimeType);
-    res.setHeader('Content-Disposition', `inline; filename="${file.id}"`);
+    // Sent as a download: a private file is never rendered as a page on the API's own origin.
+    res.setHeader('Content-Disposition', `attachment; filename="${file.id}"`);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
     target.stream.on('error', () => res.status(404).end()).pipe(res);
   }
 }

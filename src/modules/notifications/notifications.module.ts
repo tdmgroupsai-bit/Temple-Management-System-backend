@@ -10,6 +10,6 @@ import { NotificationsService } from './services/notifications.service';
 @Module({
   controllers: [MeNotificationsController],
   providers: [EmailProvider, WhatsAppProvider, SmsProvider, NotificationsService, NotificationWorkerService],
-  exports: [NotificationsService],
+  exports: [NotificationsService, EmailProvider],
 })
 export class NotificationsModule {}

@@ -5,6 +5,8 @@ export interface OutgoingMessage {
   to: string;
   title: string;
   body: string;
+  /** Optional HTML version (email only); body stays the plain-text version. */
+  html?: string;
   language: Language;
   data: Record<string, unknown>;
 }
@@ -16,7 +18,7 @@ export interface NotificationProvider {
 }
 
 /** Templates whose text must never be written to logs. */
-export const SENSITIVE_TEMPLATES = new Set(['auth.otp']);
+export const SENSITIVE_TEMPLATES = new Set(['auth.otp', 'auth.password_reset']);
 
 export function describeForLog(channel: string, message: OutgoingMessage): string {
   const text = SENSITIVE_TEMPLATES.has(message.templateKey) ? '[redacted]' : `${message.title}: ${message.body}`;

@@ -3,8 +3,12 @@ dist
 .git
 .gitignore
 .env
+.env.*
+!.env.example
+!.env.production.example
 *.log
 docs
 uploads
+backups
 test
 coverage

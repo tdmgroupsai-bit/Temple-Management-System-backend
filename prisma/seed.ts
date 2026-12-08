@@ -636,6 +636,13 @@ export async function seed(prisma: PrismaClient): Promise<void> {
 }
 
 async function main() {
+  // The demo data comes with published passwords. On a live server it is loaded only on purpose.
+  if (process.env.NODE_ENV === 'production' && process.env.SEED_DEMO !== 'true') {
+    logger.error('Refusing to load demo data with NODE_ENV=production (its passwords are public).');
+    logger.error('To do it anyway set SEED_DEMO=true, then change every password straight away.');
+    process.exitCode = 1;
+    return;
+  }
   const prisma = new PrismaClient();
   try {
     await seed(prisma);

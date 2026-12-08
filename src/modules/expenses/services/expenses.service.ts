@@ -227,11 +227,30 @@ export class ExpensesService {
     }
   }
 
+  /**
+   * Takes the row lock and confirms the expense is still PENDING, inside the caller's transaction.
+   * An edit and an approval sent at the same moment then run one after the other, and whichever
+   * comes second sees the first one's result instead of overwriting it.
+   */
+  private async claimPending(tx: Prisma.TransactionClient, expenseId: string): Promise<void> {
+    const claimed = await tx.expense.updateMany({
+      where: { id: expenseId, status: ExpenseStatus.PENDING },
+      data: { status: ExpenseStatus.PENDING },
+    });
+    if (claimed.count !== 1) {
+      throw AppException.conflict(
+        ErrorCode.INVALID_STATUS_TRANSITION,
+        'This expense was just reviewed or removed; reload and try again',
+      );
+    }
+  }
+
   async update(actor: AuthenticatedUser, ctx: TempleContext, expenseId: string, dto: UpdateExpenseDto) {
     const before = await this.getRow(ctx.temple.id, expenseId);
     this.assertOwnPending(actor, before);
     await this.assertRefs(ctx, dto);
     return this.prisma.$transaction(async (tx) => {
+      await this.claimPending(tx, expenseId);
       const after = await tx.expense.update({
         where: { id: expenseId },
         data: this.fields(dto),
@@ -257,6 +276,7 @@ export class ExpensesService {
     const before = await this.getRow(ctx.temple.id, expenseId);
     this.assertOwnPending(actor, before);
     await this.prisma.$transaction(async (tx) => {
+      await this.claimPending(tx, expenseId);
       await tx.expense.delete({ where: { id: expenseId } });
       await this.audit.log(
         {
@@ -293,6 +313,15 @@ export class ExpensesService {
     }
     const status = approve ? ExpenseStatus.APPROVED : ExpenseStatus.REJECTED;
     return this.prisma.$transaction(async (tx) => {
+      await this.claimPending(tx, expenseId);
+      // The reviewer decides on the amount they were shown. If it changed since, they look again.
+      const current = await tx.expense.findUniqueOrThrow({ where: { id: expenseId }, select: { amount: true } });
+      if (dto.expectedAmount !== undefined && !current.amount.equals(dto.expectedAmount)) {
+        throw AppException.conflict(
+          ErrorCode.CONFLICT,
+          'This expense was changed after you opened it; reload and review it again',
+        );
+      }
       const after = await tx.expense.update({
         where: { id: expenseId },
         data: { status, reviewedById: actor.userId, reviewedAt: new Date(), reviewNote: dto.reviewNote },
@@ -314,7 +343,7 @@ export class ExpensesService {
         approve ? 'expense.approved' : 'expense.rejected',
         ctx.temple.organizationId,
         [before.createdById],
-        { amount: formatMoney(before.amount), category: before.category.name, reviewNote: dto.reviewNote ?? '' },
+        { amount: formatMoney(current.amount), category: before.category.name, reviewNote: dto.reviewNote ?? '' },
         tx,
       );
       return after;

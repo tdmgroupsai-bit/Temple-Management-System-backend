@@ -115,7 +115,12 @@ export class OrganizationService {
     const before = await this.orgUser(actor, id);
     if (before.isActive === isActive) return sanitizeUser(before);
     const after = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.user.update({ where: { id }, data: { isActive } });
+      // The marker tells a deliberate deactivation here apart from an account that is inactive
+      // only because its last staff membership ended (which a temple may undo).
+      const updated = await tx.user.update({
+        where: { id },
+        data: { isActive, orgDeactivatedAt: isActive ? null : new Date() },
+      });
       if (!isActive) await this.sessions.revokeSessions(tx, { id });
       await this.audit.log(
         {

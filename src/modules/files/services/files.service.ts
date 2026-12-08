@@ -97,7 +97,14 @@ export class FilesService {
         select: { id: true },
       });
       if (!temple) throw AppException.notFound('Temple not found');
+      // Staff and temple admins may only add files to a temple they work at.
+      const worksHere =
+        user.role === UserRole.SUPER_ADMIN ||
+        user.role === UserRole.DEVOTEE ||
+        (await this.permissions.getEffective(user, dto.templeId)).size > 0;
+      if (!worksHere) throw AppException.notFound('Temple not found');
     }
+    await this.assertWithinQuota(user);
 
     const id = randomUUID();
     const now = new Date();
@@ -127,6 +134,24 @@ export class FilesService {
       },
       select: FILE_SELECT,
     });
+  }
+
+  /**
+   * A daily allowance per person, so one account cannot fill the disk (or, for public images,
+   * use the server as free hosting): devotees 30 files / 60 MB, everyone else 300 files / 600 MB.
+   */
+  private async assertWithinQuota(user: AuthenticatedUser): Promise<void> {
+    const devotee = user.role === UserRole.DEVOTEE;
+    const used = await this.prisma.fileAsset.aggregate({
+      where: { uploadedById: user.userId, createdAt: { gte: new Date(Date.now() - 86_400_000) } },
+      _count: { _all: true },
+      _sum: { sizeBytes: true },
+    });
+    const maxFiles = devotee ? 30 : 300;
+    const maxBytes = (devotee ? 60 : 600) * 1024 * 1024;
+    if (used._count._all >= maxFiles || (used._sum.sizeBytes ?? 0) >= maxBytes) {
+      throw AppException.tooMany(ErrorCode.TOO_MANY_REQUESTS, 'Upload limit for today reached; try again tomorrow');
+    }
   }
 
   async download(user: AuthenticatedUser, fileId: string): Promise<{ file: FileAsset; target: DownloadTarget }> {

@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import { Organization, OrganizationStatus, OtpPurpose, TempleMemberType, User, UserRole } from '@prisma/client';
@@ -10,8 +10,18 @@ import { AppException } from '../../../common/errors/app.exception';
 import { ErrorCode } from '../../../common/errors/error-codes';
 import { PermissionService } from '../../../common/permissions/permission.service';
 import { sanitizeUser } from '../../../common/utils/sanitize-user';
+import { EmailProvider } from '../../notifications/providers/email.provider';
 import { NotificationsService } from '../../notifications/services/notifications.service';
-import { ChangePasswordDto, LoginDto, OtpRequestDto, OtpVerifyDto, RefreshTokenDto } from '../dto/auth.dto';
+import {
+  ChangePasswordDto,
+  ForgotPasswordDto,
+  LoginDto,
+  OtpRequestDto,
+  OtpVerifyDto,
+  RefreshTokenDto,
+  ResetPasswordDto,
+} from '../dto/auth.dto';
+import { passwordResetEmail } from '../password-reset-email';
 import { SessionsService } from './sessions.service';
 
 export const BCRYPT_ROUNDS = 10;
@@ -19,9 +29,17 @@ const OTP_TTL_MS = 5 * 60_000;
 const OTP_WINDOW_MS = 10 * 60_000;
 const OTP_MAX_PER_WINDOW = 3;
 const OTP_MAX_ATTEMPTS = 5;
+/** Codes one phone may be sent in 24 hours: caps code guessing across codes, and SMS cost. */
+const OTP_MAX_PER_DAY = 12;
+const LOGIN_MAX_FAILURES = 10;
+const LOGIN_LOCK_WINDOW_MS = 15 * 60_000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const OTP_LOGIN_ROLES: UserRole[] = [UserRole.STAFF, UserRole.TEMPLE_ADMIN, UserRole.DEVOTEE];
 /** Compared against when no user matches, so a wrong email costs the same time as a wrong password. */
 const DUMMY_HASH = bcrypt.hashSync('timing-equaliser', BCRYPT_ROUNDS);
+const RESET_TTL_MINUTES = 30;
+/** Reset emails one account may be sent per hour. */
+const RESET_MAX_PER_HOUR = 3;
 
 export interface TokenPair {
   accessToken: string;
@@ -31,6 +49,8 @@ export interface TokenPair {
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
@@ -38,6 +58,7 @@ export class AuthService {
     private readonly sessions: SessionsService,
     private readonly permissions: PermissionService,
     private readonly notifications: NotificationsService,
+    private readonly email: EmailProvider,
   ) {}
 
   // ---- tokens ---------------------------------------------------------------
@@ -81,22 +102,59 @@ export class AuthService {
 
   // ---- password login -------------------------------------------------------
 
+  /** Wrong passwords per email in the last 15 minutes (in memory: the backend runs as one instance). */
+  private readonly failedLogins = new Map<string, number[]>();
+
+  private recentFailures(email: string): number[] {
+    const since = Date.now() - LOGIN_LOCK_WINDOW_MS;
+    const recent = (this.failedLogins.get(email) ?? []).filter((at) => at > since);
+    if (recent.length) this.failedLogins.set(email, recent);
+    else this.failedLogins.delete(email);
+    return recent;
+  }
+
+  private noteFailedLogin(email: string): void {
+    // Bounded: an attacker cycling through made-up emails cannot grow this without limit.
+    if (this.failedLogins.size > 50_000) this.failedLogins.clear();
+    this.failedLogins.set(email, [...this.recentFailures(email), Date.now()]);
+  }
+
   async login(dto: LoginDto) {
+    // Guessing one account's password from many addresses is stopped here; the per-address
+    // limit on the route does not see that.
+    if (this.recentFailures(dto.email).length >= LOGIN_MAX_FAILURES) {
+      throw AppException.tooMany(
+        ErrorCode.TOO_MANY_REQUESTS,
+        'Too many wrong passwords for this account; try again in 15 minutes',
+      );
+    }
     const candidates = await this.prisma.user.findMany({
       where: { email: dto.email, isDeleted: false, ...(dto.orgSlug ? { organization: { slug: dto.orgSlug } } : {}) },
       include: { organization: true },
     });
-    if (!dto.orgSlug && new Set(candidates.map((u) => u.organizationId)).size > 1) {
+    // The password decides which account is meant. Checking it first means an email registered in
+    // a second organisation can neither lock the first account out nor reveal that it exists.
+    const matches: typeof candidates = [];
+    for (const candidate of candidates) {
+      // The hash is always checked, active or not, so the time taken says nothing about the account.
+      const ok = !!candidate.passwordHash && (await bcrypt.compare(dto.password, candidate.passwordHash));
+      if (ok && candidate.isActive) {
+        matches.push(candidate);
+      }
+    }
+    if (!candidates.some((c) => c.passwordHash)) await bcrypt.compare(dto.password, DUMMY_HASH);
+    if (matches.length === 0) {
+      this.noteFailedLogin(dto.email);
+      throw AppException.unauthorized(ErrorCode.INVALID_CREDENTIALS, 'Invalid email or password');
+    }
+    if (matches.length > 1) {
       throw AppException.badRequest(
         ErrorCode.ORG_REQUIRED,
         'This email is used in more than one organisation; send orgSlug',
       );
     }
-    const user = candidates[0];
-    const passwordOk = await bcrypt.compare(dto.password, user?.passwordHash ?? DUMMY_HASH);
-    if (!user || !user.isActive || !user.passwordHash || !passwordOk) {
-      throw AppException.unauthorized(ErrorCode.INVALID_CREDENTIALS, 'Invalid email or password');
-    }
+    const user = matches[0];
+    this.failedLogins.delete(dto.email);
     this.assertOrgActive(user.organization);
     return this.loginResult(user);
   }
@@ -114,6 +172,14 @@ export class AuthService {
     return organization;
   }
 
+  /**
+   * The code is returned in the response only on a developer's machine. In production the flag is
+   * ignored (and main.ts refuses to start with it set): it would let anyone log in as any phone.
+   */
+  private otpDevMode(): boolean {
+    return process.env.NODE_ENV !== 'production' && this.config.get<string>('OTP_DEV_MODE') === 'true';
+  }
+
   async requestOtp(dto: OtpRequestDto) {
     const organization = await this.activeOrgBySlug(dto.orgSlug);
     const recent = await this.prisma.otpCode.count({
@@ -127,6 +193,21 @@ export class AuthService {
     if (recent >= OTP_MAX_PER_WINDOW) {
       throw AppException.tooMany(ErrorCode.TOO_MANY_REQUESTS, 'Too many codes for this phone; try again in 10 minutes');
     }
+    const today = await this.prisma.otpCode.count({
+      where: {
+        organizationId: organization.id,
+        phone: dto.phone,
+        purpose: OtpPurpose.LOGIN,
+        createdAt: { gte: new Date(Date.now() - 86_400_000) },
+      },
+    });
+    // (Not counted on a developer's machine with OTP_DEV_MODE, where test runs sign in all day.)
+    if (today >= OTP_MAX_PER_DAY && !this.otpDevMode()) {
+      throw AppException.tooMany(
+        ErrorCode.TOO_MANY_REQUESTS,
+        'Too many codes for this phone today; try again tomorrow',
+      );
+    }
 
     const code = crypto.randomInt(0, 1_000_000).toString().padStart(6, '0');
     await this.prisma.otpCode.create({
@@ -139,7 +220,7 @@ export class AuthService {
       },
     });
     const sent = await this.notifications.sendOtp(organization.id, dto.phone, code);
-    const devMode = this.config.get<string>('OTP_DEV_MODE') === 'true';
+    const devMode = this.otpDevMode();
     return { sent, expiresInSeconds: OTP_TTL_MS / 1000, ...(devMode ? { devCode: code } : {}) };
   }
 
@@ -154,9 +235,17 @@ export class AuthService {
       throw AppException.tooMany(ErrorCode.OTP_TOO_MANY_ATTEMPTS, 'Too many wrong attempts; request a new code');
     }
     if (otp.expiresAt < new Date()) throw AppException.badRequest(ErrorCode.OTP_EXPIRED, 'This code has expired');
-    if (otp.codeHash !== this.otpHash(organization.id, dto.phone, dto.code)) {
-      const updated = await this.prisma.otpCode.update({ where: { id: otp.id }, data: { attempts: { increment: 1 } } });
-      if (updated.attempts >= OTP_MAX_ATTEMPTS) {
+    const expected = Buffer.from(otp.codeHash);
+    const given = Buffer.from(this.otpHash(organization.id, dto.phone, dto.code));
+    if (expected.length !== given.length || !crypto.timingSafeEqual(expected, given)) {
+      // The wrong guess is counted in one statement that only succeeds while guesses remain, so
+      // many guesses sent at the same moment cannot all slip under the limit.
+      const counted = await this.prisma.otpCode.updateMany({
+        where: { id: otp.id, attempts: { lt: OTP_MAX_ATTEMPTS } },
+        data: { attempts: { increment: 1 } },
+      });
+      const after = await this.prisma.otpCode.findUnique({ where: { id: otp.id }, select: { attempts: true } });
+      if (counted.count !== 1 || (after?.attempts ?? OTP_MAX_ATTEMPTS) >= OTP_MAX_ATTEMPTS) {
         throw AppException.tooMany(ErrorCode.OTP_TOO_MANY_ATTEMPTS, 'Too many wrong attempts; request a new code');
       }
       throw AppException.badRequest(ErrorCode.OTP_INVALID, 'Invalid code');
@@ -204,15 +293,25 @@ export class AuthService {
   private userIdFromRefreshToken(token: string): string {
     const parts = token.split('.');
     if (parts.length !== 2) throw AppException.unauthorized(ErrorCode.UNAUTHORIZED, 'Malformed refresh token');
-    return Buffer.from(parts[0], 'base64url').toString('utf-8');
+    const userId = Buffer.from(parts[0], 'base64url').toString('utf-8');
+    if (!UUID.test(userId)) throw AppException.unauthorized(ErrorCode.UNAUTHORIZED, 'Malformed refresh token');
+    return userId;
   }
 
   async refresh(dto: RefreshTokenDto): Promise<TokenPair> {
     const userId = this.userIdFromRefreshToken(dto.refreshToken);
     const stored = await this.prisma.refreshToken.findFirst({
-      where: { userId, tokenHash: this.sha256(dto.refreshToken), revoked: false },
+      where: { userId, tokenHash: this.sha256(dto.refreshToken) },
     });
-    if (!stored || stored.expiresAt < new Date()) {
+    if (stored?.revoked && stored.expiresAt > new Date()) {
+      // A token that was already exchanged is being presented again: either it was stolen and the
+      // thief used it first, or the thief is using it now. Either way, end every session of this
+      // user, so whoever holds a token from that chain has to sign in again.
+      await this.prisma.$transaction((tx) => this.sessions.revokeSessions(tx, { id: userId }));
+      this.sessions.invalidateCache();
+      throw AppException.unauthorized(ErrorCode.TOKEN_REVOKED, 'This session has ended; please log in again');
+    }
+    if (!stored || stored.revoked || stored.expiresAt < new Date()) {
       throw AppException.unauthorized(ErrorCode.UNAUTHORIZED, 'Refresh token is invalid or expired');
     }
     const user = await this.prisma.user.findUnique({ where: { id: userId }, include: { organization: true } });
@@ -232,9 +331,10 @@ export class AuthService {
   async logout(dto: RefreshTokenDto): Promise<{ success: boolean }> {
     const parts = dto.refreshToken.split('.');
     if (parts.length !== 2) return { success: false };
-    const result = await this.prisma.refreshToken.updateMany({
+    // Signing out removes the token. (It is not flagged `revoked`: that flag marks a token that
+    // was exchanged, and presenting one of those again ends all of the user's sessions.)
+    const result = await this.prisma.refreshToken.deleteMany({
       where: { tokenHash: this.sha256(dto.refreshToken), revoked: false },
-      data: { revoked: true },
     });
     return { success: result.count > 0 };
   }
@@ -252,6 +352,89 @@ export class AuthService {
     });
     this.sessions.invalidateCache();
     return this.issueTokens(updated);
+  }
+
+  // ---- forgot / reset password ---------------------------------------------
+
+  /**
+   * Emails a one-time reset link to every active password account with this email. The answer is
+   * the same whether or not an account exists, and the email is sent in the background, so the
+   * response says nothing about which emails are registered.
+   */
+  async forgotPassword(dto: ForgotPasswordDto): Promise<{ success: true; devResetUrl?: string }> {
+    const users = await this.prisma.user.findMany({
+      where: { email: dto.email, isDeleted: false, isActive: true, passwordHash: { not: null } },
+      include: { organization: { select: { name: true, status: true } } },
+    });
+    const base = (this.config.get<string>('PUBLIC_WEB_BASE_URL') || 'http://localhost:5173').replace(/\/+$/, '');
+    const links: string[] = [];
+    for (const user of users) {
+      if (user.organization && user.organization.status !== OrganizationStatus.ACTIVE) continue;
+      const lastHour = await this.prisma.passwordResetToken.count({
+        where: { userId: user.id, createdAt: { gte: new Date(Date.now() - 3_600_000) } },
+      });
+      if (lastHour >= RESET_MAX_PER_HOUR) continue;
+      const token = crypto.randomBytes(32).toString('hex');
+      await this.prisma.passwordResetToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: this.sha256(token),
+          expiresAt: new Date(Date.now() + RESET_TTL_MINUTES * 60_000),
+        },
+      });
+      const link = `${base}/reset-password?token=${token}`;
+      links.push(link);
+      const mail = passwordResetEmail({
+        firstName: user.firstName,
+        orgName: user.organization?.name ?? null,
+        link,
+        minutes: RESET_TTL_MINUTES,
+      });
+      void this.email
+        .send({
+          templateKey: 'auth.password_reset',
+          to: dto.email,
+          title: mail.title,
+          body: mail.text,
+          html: mail.html,
+          language: 'en',
+          data: {},
+        })
+        .then(() => this.logger.log(`Password reset email sent to user ${user.id}`))
+        .catch((e) => this.logger.warn(`Password reset email to user ${user.id} failed: ${(e as Error).message}`));
+    }
+    // On a developer's machine without an SMTP server the link is returned, so the flow can be tried.
+    const dev = process.env.NODE_ENV !== 'production' && !this.email.configured;
+    return { success: true, ...(dev && links.length ? { devResetUrl: links[0] } : {}) };
+  }
+
+  /** Sets a new password from a reset link. Ends every session of that user and voids other links. */
+  async resetPassword(dto: ResetPasswordDto): Promise<{ success: true }> {
+    const invalid = () =>
+      AppException.badRequest(ErrorCode.RESET_LINK_INVALID, 'This reset link is invalid or has expired; ask for a new one');
+    const row = await this.prisma.passwordResetToken.findUnique({
+      where: { tokenHash: this.sha256(dto.token) },
+      include: { user: { include: { organization: true } } },
+    });
+    if (!row || row.usedAt || row.expiresAt < new Date()) throw invalid();
+    const user = row.user;
+    if (!user.isActive || user.isDeleted) throw invalid();
+    this.assertOrgActive(user.organization);
+
+    const passwordHash = await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS);
+    await this.prisma.$transaction(async (tx) => {
+      const used = await tx.passwordResetToken.updateMany({
+        where: { id: row.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      if (used.count !== 1) throw invalid();
+      await tx.user.update({ where: { id: user.id }, data: { passwordHash } });
+      await tx.passwordResetToken.deleteMany({ where: { userId: user.id, usedAt: null } });
+      await this.sessions.revokeSessions(tx, { id: user.id });
+    });
+    this.sessions.invalidateCache();
+    if (user.email) this.failedLogins.delete(user.email);
+    return { success: true };
   }
 
   // ---- /auth/me -------------------------------------------------------------

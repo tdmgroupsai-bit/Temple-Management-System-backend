@@ -171,9 +171,6 @@ export class StaffService {
     const organizationId = temple.organizationId;
     if (!dto.email && !dto.phone)
       throw AppException.badRequest(ErrorCode.VALIDATION_FAILED, ['email or phone is required']);
-    if (dto.email && !dto.phone && !dto.password) {
-      throw AppException.badRequest(ErrorCode.VALIDATION_FAILED, ['password is required when no phone is given']);
-    }
     const designation = await this.assertDesignationEnabled(temple, dto.designationId);
     await this.assertStaffLimit(organizationId);
     await this.assertRefs(temple, dto);
@@ -182,7 +179,7 @@ export class StaffService {
       ? await this.prisma.user.findFirst({ where: { organizationId, phone: dto.phone, isDeleted: false } })
       : null;
     const byEmail = dto.email
-      ? await this.prisma.user.findFirst({ where: { organizationId, email: dto.email } })
+      ? await this.prisma.user.findFirst({ where: { organizationId, email: dto.email, isDeleted: false } })
       : null;
     if (byPhone && byEmail && byPhone.id !== byEmail.id) {
       throw AppException.conflict(ErrorCode.CONFLICT, 'This email and phone belong to two different accounts');
@@ -190,6 +187,31 @@ export class StaffService {
     const existing = byPhone ?? byEmail;
     if (existing && existing.role !== UserRole.STAFF && existing.role !== UserRole.DEVOTEE) {
       throw AppException.conflict(ErrorCode.CONFLICT, 'This email or phone belongs to an admin account');
+    }
+    if (existing) {
+      // The person already has an account. It is linked to this temple as it is: its email, phone
+      // and password are never set from this request. Otherwise anyone who may add staff could put
+      // their own email, phone or password on someone else's account and sign in as them.
+      const addsLogin =
+        !!dto.password ||
+        (!!dto.email && dto.email !== existing.email) ||
+        (!!dto.phone && dto.phone !== existing.phone);
+      if (addsLogin) {
+        throw AppException.conflict(
+          ErrorCode.CONFLICT,
+          'This person already has an account. Add them with only the phone or email they already use, and no password; they keep their own sign-in.',
+        );
+      }
+      if (existing.orgDeactivatedAt) {
+        throw AppException.conflict(
+          ErrorCode.CONFLICT,
+          'This account was deactivated by the Super Admin; only the Super Admin can reactivate it',
+        );
+      }
+    }
+    // A new account with an email and no phone cannot use a one-time code, so it needs a password.
+    if (!existing && dto.email && !dto.phone && !dto.password) {
+      throw AppException.badRequest(ErrorCode.VALIDATION_FAILED, ['password is required when no phone is given']);
     }
     const passwordHash = dto.password ? await bcrypt.hash(dto.password, BCRYPT_ROUNDS) : undefined;
 
@@ -199,9 +221,6 @@ export class StaffService {
       if (existing) {
         const data: Prisma.UserUpdateInput = { isActive: true };
         if (existing.role === UserRole.DEVOTEE) data.role = UserRole.STAFF;
-        if (!existing.email && dto.email) data.email = dto.email;
-        if (!existing.phone && dto.phone) data.phone = dto.phone;
-        if (!existing.passwordHash && passwordHash) data.passwordHash = passwordHash;
         user = await tx.user.update({ where: { id: existing.id }, data });
         if (existing.role !== UserRole.STAFF || !existing.isActive) {
           await this.sessions.revokeSessions(tx, { id: existing.id });
@@ -264,6 +283,14 @@ export class StaffService {
     const temple = ctx.temple;
     const before = await this.getMember(temple.id, memberId);
     const designationChanged = dto.designationId !== undefined && dto.designationId !== before.designation?.id;
+    // Staff may manage other staff, but not give themselves a wider designation or a new salary.
+    const ownPayOrRole = designationChanged || dto.salaryAmount !== undefined || dto.salaryType !== undefined;
+    if (before.userId === actor.userId && actor.role === UserRole.STAFF && ownPayOrRole) {
+      throw AppException.forbidden(
+        ErrorCode.PERMISSION_DENIED,
+        'You cannot change your own designation or salary; ask a temple admin',
+      );
+    }
     if (designationChanged) await this.assertDesignationEnabled(temple, dto.designationId!);
     await this.assertRefs(temple, dto);
 
@@ -317,13 +344,23 @@ export class StaffService {
     const before = await this.getMember(temple.id, memberId);
     if (!before.isActive) return this.present(before, ctx);
     let userDeactivated = false;
+    let sessionsEnded = false;
     await this.prisma.$transaction(async (tx) => {
       await tx.templeMember.update({ where: { id: memberId }, data: { isActive: false } });
       const others = await tx.templeMember.count({ where: { userId: before.userId, isActive: true } });
       if (others === 0) {
-        await tx.user.update({ where: { id: before.userId }, data: { isActive: false } });
+        // Someone who signed up as a devotee and was later made staff goes back to being a
+        // devotee: a temple can end the staff role, but cannot lock a devotee out of their account.
+        const signedUpAsDevotee = await tx.devoteeProfile.count({
+          where: { userId: before.userId, termsAcceptedAt: { not: null } },
+        });
+        await tx.user.update({
+          where: { id: before.userId },
+          data: signedUpAsDevotee ? { role: UserRole.DEVOTEE } : { isActive: false },
+        });
         await this.sessions.revokeSessions(tx, { id: before.userId });
-        userDeactivated = true;
+        userDeactivated = !signedUpAsDevotee;
+        sessionsEnded = true;
       }
       await this.audit.log(
         {
@@ -338,7 +375,7 @@ export class StaffService {
         tx,
       );
     });
-    if (userDeactivated) this.sessions.invalidateCache();
+    if (sessionsEnded) this.sessions.invalidateCache();
     this.rbacChanged(temple.organizationId);
     return this.present(await this.getMember(temple.id, memberId), ctx);
   }
@@ -351,9 +388,25 @@ export class StaffService {
       throw AppException.badRequest(ErrorCode.DESIGNATION_NOT_ENABLED, 'Assign a designation first');
     await this.assertDesignationEnabled(temple, before.designation.id);
     await this.assertStaffLimit(temple.organizationId);
+    const account = await this.prisma.user.findUniqueOrThrow({
+      where: { id: before.userId },
+      select: { role: true, orgDeactivatedAt: true },
+    });
+    // An account the Super Admin switched off stays off: a temple cannot undo that from here.
+    if (account.orgDeactivatedAt) {
+      throw AppException.conflict(
+        ErrorCode.CONFLICT,
+        'This account was deactivated by the Super Admin; only the Super Admin can reactivate it',
+      );
+    }
     await this.prisma.$transaction(async (tx) => {
       await tx.templeMember.update({ where: { id: memberId }, data: { isActive: true } });
-      await tx.user.update({ where: { id: before.userId }, data: { isActive: true } });
+      const backToStaff = account.role === UserRole.DEVOTEE;
+      await tx.user.update({
+        where: { id: before.userId },
+        data: { isActive: true, ...(backToStaff ? { role: UserRole.STAFF } : {}) },
+      });
+      if (backToStaff) await this.sessions.revokeSessions(tx, { id: before.userId });
       await this.audit.log(
         {
           action: 'staff.reactivated',

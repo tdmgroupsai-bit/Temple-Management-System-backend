@@ -2,7 +2,9 @@ node_modules
 dist
 coverage
 .env
+.env.production
 *.log
+backups
 
 # Uploaded files (UPLOAD_DIR): runtime data, not source
 uploads

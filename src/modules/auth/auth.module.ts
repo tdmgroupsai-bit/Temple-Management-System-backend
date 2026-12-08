@@ -15,8 +15,9 @@ import { SessionsService } from './services/sessions.service';
     JwtModule.registerAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
-        secret: config.get<string>('JWT_ACCESS_SECRET', 'dev-access-secret'),
-        signOptions: { expiresIn: config.get<string>('JWT_ACCESS_EXPIRES_IN', '15m') },
+        secret: config.getOrThrow<string>('JWT_ACCESS_SECRET'),
+        signOptions: { algorithm: 'HS256' as const, expiresIn: config.get<string>('JWT_ACCESS_EXPIRES_IN', '15m') },
+        verifyOptions: { algorithms: ['HS256' as const] },
       }),
     }),
   ],

@@ -342,6 +342,9 @@ model User {
   isActive       Boolean   @default(true)
   isDeleted      Boolean   @default(false)
   deletedAt      DateTime?
+  /// Set when the Super Admin deactivates the account (Organisation -> Users); cleared on
+  /// reactivation. While set, adding or reactivating the person as staff does not switch it on.
+  orgDeactivatedAt DateTime?
   /// Incremented on deactivate / suspend / role or permission change.
   /// JWT carries it; JwtStrategy rejects tokens whose version is stale.
   tokenVersion   Int       @default(0)

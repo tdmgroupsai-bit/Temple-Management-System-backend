@@ -98,4 +98,13 @@ export class ReviewExpenseDto {
   @IsString()
   @MaxLength(500)
   reviewNote?: string;
+
+  @ApiPropertyOptional({
+    example: 2500,
+    description: 'The amount the reviewer was shown. If the expense was changed since, the review is refused with 409.',
+  })
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  expectedAmount?: number;
 }

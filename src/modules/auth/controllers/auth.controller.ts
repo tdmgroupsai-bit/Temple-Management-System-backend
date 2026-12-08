@@ -6,6 +6,8 @@ import { Public } from '../../../common/decorators/public.decorator';
 import { THROTTLE } from '../../../common/guards/throttler.config';
 import {
   ChangePasswordDto,
+  ForgotPasswordDto,
+  ForgotPasswordResponseDto,
   LoginDto,
   LoginResponseDto,
   MeResponseDto,
@@ -13,6 +15,7 @@ import {
   OtpRequestResponseDto,
   OtpVerifyDto,
   RefreshTokenDto,
+  ResetPasswordDto,
   TokenPairResponseDto,
 } from '../dto/auth.dto';
 import { AuthService } from '../services/auth.service';
@@ -66,6 +69,24 @@ export class AuthController {
   @ApiOperation({ summary: 'Revoke a refresh token' })
   logout(@Body() dto: RefreshTokenDto) {
     return this.auth.logout(dto);
+  }
+
+  @Public()
+  @Throttle(THROTTLE.otpRequest)
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Email a one-time password reset link (same answer whether or not the email exists)' })
+  @ApiOkResponse({ type: ForgotPasswordResponseDto })
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.auth.forgotPassword(dto);
+  }
+
+  @Public()
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Set a new password with the token from the reset link; ends all sessions' })
+  resetPassword(@Body() dto: ResetPasswordDto) {
+    return this.auth.resetPassword(dto);
   }
 
   @ApiBearerAuth('access-token')

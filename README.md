@@ -28,19 +28,25 @@ Phase 1 takes no payments: no Razorpay, receipts or 80G. Those come in Phase 2.
 
 ## Setup
 
-You need Node.js 20.12 or newer and Docker.
+You need Node.js 20.12 or newer and PostgreSQL installed locally (16 or newer; on Windows the
+installer's service starts with Windows, so nothing has to be opened before running the API).
+The database is accessed only through Prisma ORM, from this backend.
 
 ```bash
 npm install
 cp .env.example .env            # then set JWT_ACCESS_SECRET to a long random string
-docker compose up -d            # Postgres 16 with databases jain_temple and jain_temple_test
-npm run prisma:deploy           # apply the migrations
-npm run prisma:seed             # demo data; safe to run again
+npm run db:setup-local          # Windows, once: asks for the "postgres" password, creates the
+                                # jain_temple role + jain_temple / jain_temple_test databases,
+                                # restores backups/jain_temple.dump if present, else migrates + seeds
 npm run start:dev               # http://localhost:3000, Swagger at /api/docs
 ```
 
-If port 5432 is already used on your machine, set `DB_PORT=5433` in `.env` and use the same port in
-`DATABASE_URL` (and `TEST_DATABASE_URL`), then run `docker compose up -d`.
+On macOS/Linux create the role and databases by hand (`create role jain_temple login createdb
+password 'jain_temple'; create database jain_temple owner jain_temple; create database
+jain_temple_test owner jain_temple;`), then `npm run prisma:deploy` and `npm run prisma:seed`.
+
+Docker is optional for development: `docker compose up -d` still starts a Postgres container if you
+prefer it (set `DB_PORT` and the port in `DATABASE_URL` if the local PostgreSQL already uses 5432).
 
 If `npm install` reports blocked install scripts (npm 12 and newer), they are already allowed in
 `package.json` (`allowScripts`); run `npm rebuild bcrypt prisma @prisma/client @prisma/engines` once.
@@ -119,6 +125,33 @@ All settings are in `.env` (see `.env.example`).
 Before going live: set `JWT_ACCESS_SECRET`, `OTP_DEV_MODE=false`, `CORS_ORIGINS`, `NODE_ENV=production`,
 real SMTP / WhatsApp / SMS credentials, and persistent storage for `UPLOAD_DIR` (or S3).
 
+### Security
+
+With `NODE_ENV=production` (set by the Docker image and by `npm run start:prod`) the server
+**refuses to start** when `JWT_ACCESS_SECRET` is shorter than 32 characters or a known default,
+when `OTP_DEV_MODE=true`, when `THROTTLE_DISABLED=true`, or when `CORS_ORIGINS` is empty. Swagger
+and internal error text are off, and `npm run prisma:seed` will not load the demo accounts (their
+passwords are public) unless `SEED_DEMO=true`.
+
+Built in, in every environment:
+
+- **Sign-in:** 10 wrong passwords for one email in 15 minutes locks that email for the rest of the
+  15 minutes; one-time codes allow 5 guesses each, 3 codes per phone per 10 minutes and 12 per day.
+- **Sessions:** refresh tokens work once. Presenting one that was already exchanged ends every
+  session of that user (it means the token was copied).
+- **Adding staff** never changes the email, phone or password of an account that already exists,
+  and cannot switch back on an account the Super Admin deactivated.
+- **Uploads:** type is read from the file's own bytes (JPEG, PNG, WebP; PDF for bills and ID
+  proofs); 5 MB; 20 a minute; a daily allowance per person; staff can only add files to a temple
+  they work at. Private files are sent as downloads.
+- **Audit log:** salary, asset value and contact fields are left out for a reader whose permissions
+  do not include them.
+- Behind Nginx or a load balancer set `TRUST_PROXY` (`loopback`, `1`, or the proxy's address), or
+  every visitor shares one rate-limit bucket.
+
+Known limits, by design in Phase 1: the access token is a bearer token held by the browser; the
+platform owner can read every organisation's data; the attendance QR is static until rotated.
+
 ## Project layout
 
 ```
@@ -169,8 +202,12 @@ instance** of the backend.
 
 ## Docker image
 
-`Dockerfile` builds a production image (`node dist/src/main`). Run the migrations with
-`npx prisma migrate deploy` before starting a new version.
+`Dockerfile` builds a production image (Node 22, `node dist/src/main`). The container applies pending
+migrations when it starts (`RUN_MIGRATIONS=false` turns that off).
+
+**Deploying to a server over SSH:** see [DEPLOY.md](DEPLOY.md). It uses `docker-compose.prod.yml`,
+`.env.production.example`, `deploy/deploy.sh`, `deploy/backup.sh`, `deploy/nginx/api.conf` and
+`scripts/create-platform-owner.js` (the first login on a fresh production database).
 
 ## Test console (frontend)
 

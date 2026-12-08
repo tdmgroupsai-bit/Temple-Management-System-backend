@@ -18,12 +18,17 @@ export class AuthCleanupJob {
     await runExclusive('auth-cleanup', this.logger, () => this.cleanup());
   }
 
-  async cleanup(now: Date = new Date()): Promise<{ otpCodes: number; refreshTokens: number }> {
+  async cleanup(
+    now: Date = new Date(),
+  ): Promise<{ otpCodes: number; refreshTokens: number; passwordResets: number }> {
     const otp = await this.prisma.otpCode.deleteMany({ where: { expiresAt: { lt: now } } });
     const tokens = await this.prisma.refreshToken.deleteMany({
       where: { createdAt: { lt: new Date(now.getTime() - THIRTY_DAYS_MS) } },
     });
-    this.logger.log(`Deleted ${otp.count} expired OTP codes and ${tokens.count} old refresh tokens`);
-    return { otpCodes: otp.count, refreshTokens: tokens.count };
+    const resets = await this.prisma.passwordResetToken.deleteMany({ where: { expiresAt: { lt: now } } });
+    this.logger.log(
+      `Deleted ${otp.count} expired OTP codes, ${tokens.count} old refresh tokens and ${resets.count} expired reset links`,
+    );
+    return { otpCodes: otp.count, refreshTokens: tokens.count, passwordResets: resets.count };
   }
 }

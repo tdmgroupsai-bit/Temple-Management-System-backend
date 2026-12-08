@@ -56,10 +56,14 @@ export class SessionsService {
     return user;
   }
 
-  /** Ends every session of the matching users: stale tokenVersion + revoked refresh tokens. */
+  /**
+   * Ends every session of the matching users: stale tokenVersion, and their refresh tokens removed.
+   * (Removed, not flagged: a `revoked` row means one thing only, "this token was exchanged for a
+   * new one", which is what lets AuthService.refresh recognise a stolen token being replayed.)
+   */
   async revokeSessions(tx: Prisma.TransactionClient, where: Prisma.UserWhereInput): Promise<void> {
     await tx.user.updateMany({ where, data: { tokenVersion: { increment: 1 } } });
-    await tx.refreshToken.updateMany({ where: { revoked: false, user: where }, data: { revoked: true } });
+    await tx.refreshToken.deleteMany({ where: { user: where } });
   }
 
   /** Call after any change to users' status, role, tokenVersion or their organisation's status. */

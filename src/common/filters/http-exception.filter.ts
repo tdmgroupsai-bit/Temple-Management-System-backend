@@ -15,6 +15,16 @@ const STATUS_NAMES: Record<number, string> = {
   500: 'Internal Server Error',
 };
 
+const VERBOSE_ERRORS = process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test';
+
+/** Errors raised while reading the request (body-parser, multer) carry a 4xx `status`. */
+function isClientBodyError(exception: unknown): exception is Error & { status: number } {
+  const status =
+    (exception as { status?: unknown; statusCode?: unknown })?.status ??
+    (exception as { statusCode?: unknown })?.statusCode;
+  return exception instanceof Error && typeof status === 'number' && status >= 400 && status < 500;
+}
+
 /** Error envelope: { statusCode, error, code, message, path, timestamp } (§12.2). */
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -47,9 +57,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
       status = HttpStatus.CONFLICT;
       const target = (exception.meta?.target as string[] | string | undefined) ?? [];
       message = `A record with this ${[target].flat().join(', ') || 'value'} already exists`;
+    } else if (isClientBodyError(exception)) {
+      // Thrown by the body parser (too large, malformed): the client's fault, not a server error.
+      status = exception.status;
+      message = status === HttpStatus.PAYLOAD_TOO_LARGE ? 'Request is too large' : 'Request body could not be read';
     } else if (exception instanceof Error) {
       this.logger.error(exception.message, exception.stack);
-      if (process.env.NODE_ENV !== 'production') message = exception.message;
+      // Internal error text (queries, column names) is shown only on a developer's machine.
+      if (VERBOSE_ERRORS) message = exception.message;
     }
 
     response.status(status).json({

@@ -36,6 +36,8 @@ export class WhatsAppProvider implements NotificationProvider {
     }));
     const response = await fetch(`${GRAPH_API}/${this.phoneNumberId}/messages`, {
       method: 'POST',
+      // A provider that never answers must not hold up every other message in the queue.
+      signal: AbortSignal.timeout(10_000),
       headers: { Authorization: `Bearer ${this.accessToken}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         messaging_product: 'whatsapp',

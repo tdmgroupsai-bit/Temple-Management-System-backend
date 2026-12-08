@@ -3,7 +3,7 @@ import * as path from 'path';
 
 /**
  * E2E environment (runs before every e2e file and in the global setup). The tests always use
- * TEST_DATABASE_URL (default: the jain_temple_test database from docker-compose), never DATABASE_URL.
+ * TEST_DATABASE_URL (default: the local jain_temple_test database on port 5432), never DATABASE_URL.
  */
 export function applyE2eEnv(): void {
   try {

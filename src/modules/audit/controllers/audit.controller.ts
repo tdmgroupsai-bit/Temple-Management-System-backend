@@ -33,6 +33,6 @@ export class AuditController {
   @RequirePermission('audit.view')
   @ApiOperation({ summary: 'Temple audit log (filters: actorId, entityType, action, from, to)' })
   templeLogs(@CurrentTemple() ctx: TempleContext, @Query() query: TempleAuditLogsQueryDto) {
-    return this.audit.list({ templeId: ctx.temple.id }, query);
+    return this.audit.list({ templeId: ctx.temple.id }, query, ctx.permissions);
   }
 }

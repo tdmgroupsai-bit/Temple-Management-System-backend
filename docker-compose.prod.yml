@@ -1,0 +1,49 @@
+# Production stack for a single server (see DEPLOY.md).
+#   ./deploy/deploy.sh   (or: docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build)
+#
+# All settings come from .env.production (copy .env.production.example and fill it in).
+# - Postgres is not published on any host port: only the API container can reach it.
+# - The API is published on 127.0.0.1 only: Nginx on the same server is the public entry point.
+# - Pending migrations are applied automatically each time the API container starts.
+# - Run exactly one API container: login lockouts and scheduled jobs live in that one process.
+name: jain-temple
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file: .env.production
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$${POSTGRES_USER}" -d "$${POSTGRES_DB}"']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: '10m'
+        max-file: '5'
+
+  api:
+    build: .
+    image: jain-temple-api:latest
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      UPLOAD_DIR: /app/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '127.0.0.1:${API_HOST_PORT:-3000}:3000'
+    volumes:
+      - uploads:/app/uploads
+    logging: *logging
+
+volumes:
+  pgdata:
+  uploads:

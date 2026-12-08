@@ -11,7 +11,13 @@ import { StorageService } from './modules/files/storage/storage.service';
 
 /** Global pipes, filters, interceptors and middleware. Shared by main.ts and the e2e tests. */
 export function configureApp(app: NestExpressApplication): void {
-  if (process.env.TRUST_PROXY) app.set('trust proxy', process.env.TRUST_PROXY);
+  // "1" means one proxy in front, "true" means trust all, anything else is an address list.
+  // (Passed as raw text, Express would read "1" as the address 0.0.0.1 and trust nothing, and
+  // every visitor would then share one rate-limit bucket.)
+  const trustProxy = process.env.TRUST_PROXY?.trim();
+  if (trustProxy) {
+    app.set('trust proxy', /^\d+$/.test(trustProxy) ? Number(trustProxy) : trustProxy === 'true' ? true : trustProxy);
+  }
   app.use(requestContextMiddleware);
   // JSON API: no CSP needed; images under /uploads must load on the website's own origin.
   app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: { policy: 'cross-origin' } }));

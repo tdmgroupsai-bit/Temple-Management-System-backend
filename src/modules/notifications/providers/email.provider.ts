@@ -34,6 +34,6 @@ export class EmailProvider implements NotificationProvider {
       this.logger.log(describeForLog('email', message));
       return;
     }
-    await this.transporter.sendMail({ from: this.from, to: message.to, subject: message.title, text: message.body });
+    await this.transporter.sendMail({ from: this.from, to: message.to, subject: message.title, text: message.body, html: message.html });
   }
 }

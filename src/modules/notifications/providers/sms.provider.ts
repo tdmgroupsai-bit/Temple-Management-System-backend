@@ -35,7 +35,11 @@ export class SmsProvider implements NotificationProvider {
     url.searchParams.set('template_id', this.otpTemplateId);
     url.searchParams.set('mobile', message.to.replace(/^\+/, ''));
     url.searchParams.set('otp', String(message.data.code));
-    const response = await fetch(url, { method: 'POST', headers: { authkey: this.authKey! } });
+    const response = await fetch(url, {
+      method: 'POST',
+      signal: AbortSignal.timeout(10_000),
+      headers: { authkey: this.authKey! },
+    });
     if (!response.ok) throw new Error(`MSG91 ${response.status}: ${(await response.text()).slice(0, 300)}`);
   }
 }
