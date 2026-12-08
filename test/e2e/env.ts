@@ -14,6 +14,8 @@ export function applyE2eEnv(): void {
   const testDb =
     process.env.TEST_DATABASE_URL ??
     'postgresql://jain_temple:jain_temple@localhost:5432/jain_temple_test?schema=public';
+  // The tests sign the platform owner in through the normal login, which needs no owner key.
+  delete process.env.PLATFORM_OWNER_LOGIN_KEY;
   Object.assign(process.env, {
     DATABASE_URL: testDb,
     NODE_ENV: 'test',

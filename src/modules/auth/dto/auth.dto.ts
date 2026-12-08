@@ -81,6 +81,25 @@ export class ChangePasswordDto {
   newPassword!: string;
 }
 
+export class OwnerKeyDto {
+  @ApiProperty({ description: 'The secret key from the platform owner sign-in address' })
+  @IsString()
+  @MaxLength(200)
+  key!: string;
+}
+
+export class OwnerLoginDto extends OwnerKeyDto {
+  @ApiProperty({ example: 'owner@example.org' })
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))
+  @IsEmail()
+  email!: string;
+
+  @ApiProperty()
+  @IsString()
+  @IsNotEmpty()
+  password!: string;
+}
+
 export class ForgotPasswordDto {
   @ApiProperty({ example: 'munim@demojaintrust.org' })
   @Transform(({ value }) => (typeof value === 'string' ? value.trim().toLowerCase() : value))

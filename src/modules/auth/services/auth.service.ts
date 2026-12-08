@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { Organization, OrganizationStatus, OtpPurpose, TempleMemberType, User, UserRole } from '@prisma/client';
+import { Organization, OrganizationStatus, OtpPurpose, Prisma, TempleMemberType, User, UserRole } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -18,6 +18,7 @@ import {
   LoginDto,
   OtpRequestDto,
   OtpVerifyDto,
+  OwnerLoginDto,
   RefreshTokenDto,
   ResetPasswordDto,
 } from '../dto/auth.dto';
@@ -119,17 +120,59 @@ export class AuthService {
     this.failedLogins.set(email, [...this.recentFailures(email), Date.now()]);
   }
 
+  // ---- platform owner sign-in address ---------------------------------------
+
+  /**
+   * With PLATFORM_OWNER_LOGIN_KEY set (always in production), the platform owner can only sign in
+   * through the secret address /access/<key>; the normal login treats the account as unknown.
+   * Without it (a developer's machine) the normal login accepts the owner too.
+   */
+  private ownerKey(): string {
+    return (this.config.get<string>('PLATFORM_OWNER_LOGIN_KEY') ?? '').trim();
+  }
+
+  private ownerGateOn(): boolean {
+    return !!this.ownerKey() || process.env.NODE_ENV === 'production';
+  }
+
+  /** A wrong key answers exactly like an unknown address: 404. Compared in constant time. */
+  checkOwnerKey(key: string): { ok: true } {
+    const expected = this.ownerKey();
+    const a = Buffer.from(this.sha256(expected));
+    const b = Buffer.from(this.sha256(key ?? ''));
+    if (!expected || !crypto.timingSafeEqual(a, b)) throw AppException.notFound('Not found');
+    return { ok: true };
+  }
+
+  async ownerLogin(dto: OwnerLoginDto) {
+    this.checkOwnerKey(dto.key);
+    return this.passwordLogin(dto.email, dto.password, { organizationId: null, role: UserRole.PLATFORM_OWNER }, 'owner:');
+  }
+
+  // ---- password login (continued) -------------------------------------------
+
   async login(dto: LoginDto) {
+    const scope = {
+      ...(dto.orgSlug ? { organization: { slug: dto.orgSlug } } : {}),
+      ...(this.ownerGateOn() ? { role: { not: UserRole.PLATFORM_OWNER } } : {}),
+    };
+    return this.passwordLogin(dto.email, dto.password, scope, '');
+  }
+
+  private async passwordLogin(email: string, password: string, scope: Prisma.UserWhereInput, lockPrefix: string) {
+    const dto = { email, password };
+    // The owner page counts wrong passwords separately, so failures on the normal login cannot lock it.
+    const lockKey = lockPrefix + email;
     // Guessing one account's password from many addresses is stopped here; the per-address
     // limit on the route does not see that.
-    if (this.recentFailures(dto.email).length >= LOGIN_MAX_FAILURES) {
+    if (this.recentFailures(lockKey).length >= LOGIN_MAX_FAILURES) {
       throw AppException.tooMany(
         ErrorCode.TOO_MANY_REQUESTS,
         'Too many wrong passwords for this account; try again in 15 minutes',
       );
     }
     const candidates = await this.prisma.user.findMany({
-      where: { email: dto.email, isDeleted: false, ...(dto.orgSlug ? { organization: { slug: dto.orgSlug } } : {}) },
+      where: { email: dto.email, isDeleted: false, ...scope },
       include: { organization: true },
     });
     // The password decides which account is meant. Checking it first means an email registered in
@@ -144,7 +187,7 @@ export class AuthService {
     }
     if (!candidates.some((c) => c.passwordHash)) await bcrypt.compare(dto.password, DUMMY_HASH);
     if (matches.length === 0) {
-      this.noteFailedLogin(dto.email);
+      this.noteFailedLogin(lockKey);
       throw AppException.unauthorized(ErrorCode.INVALID_CREDENTIALS, 'Invalid email or password');
     }
     if (matches.length > 1) {
@@ -154,7 +197,7 @@ export class AuthService {
       );
     }
     const user = matches[0];
-    this.failedLogins.delete(dto.email);
+    this.failedLogins.delete(lockKey);
     this.assertOrgActive(user.organization);
     return this.loginResult(user);
   }

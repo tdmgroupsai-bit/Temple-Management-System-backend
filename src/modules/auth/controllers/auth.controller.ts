@@ -14,6 +14,8 @@ import {
   OtpRequestDto,
   OtpRequestResponseDto,
   OtpVerifyDto,
+  OwnerKeyDto,
+  OwnerLoginDto,
   RefreshTokenDto,
   ResetPasswordDto,
   TokenPairResponseDto,
@@ -69,6 +71,23 @@ export class AuthController {
   @ApiOperation({ summary: 'Revoke a refresh token' })
   logout(@Body() dto: RefreshTokenDto) {
     return this.auth.logout(dto);
+  }
+
+  @Public()
+  @Post('owner/check')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Platform owner sign-in address: is this key right? (404 when not)' })
+  checkOwnerKey(@Body() dto: OwnerKeyDto) {
+    return this.auth.checkOwnerKey(dto.key);
+  }
+
+  @Public()
+  @Post('owner/login')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Platform owner login, only with the secret key of the sign-in address' })
+  @ApiOkResponse({ type: LoginResponseDto })
+  ownerLogin(@Body() dto: OwnerLoginDto) {
+    return this.auth.ownerLogin(dto);
   }
 
   @Public()

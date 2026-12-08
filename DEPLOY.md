@@ -117,6 +117,8 @@ Fill in at least:
 - `JWT_ACCESS_SECRET`
 - `PLATFORM_OWNER_PASSWORD`: the password of the platform owner account (at least 12 characters).
   The account's email is fixed in `scripts/bootstrap-platform-owner.js`.
+- `PLATFORM_OWNER_LOGIN_KEY`: `openssl rand -hex 32`. It forms the owner's private sign-in address
+  (step 5).
 - `CORS_ORIGINS` and `PUBLIC_WEB_BASE_URL`: the website's address, for example `https://app.example.org`
 - `SMTP_*`: the email account that sends password reset links and notifications (Gmail: see the
   notes in the file; use an App Password). Without it, "Forgot password" cannot reach anyone.
@@ -155,7 +157,14 @@ docker compose --env-file .env.production -f docker-compose.prod.yml logs api | 
 # [platform-owner] Created owner@yourdomain.org. Sign in with the password from PLATFORM_OWNER_PASSWORD.
 ```
 
-Log in on the website with that email and password. The account is only created when missing, so
+The platform owner does **not** use the normal login page (it answers "Invalid email or password"
+for that account). Sign in at the secret address instead, and bookmark it:
+
+```
+https://app.example.org/access/<PLATFORM_OWNER_LOGIN_KEY>
+```
+
+A wrong key shows an ordinary "page not found". Log in there with that email and password. The account is only created when missing, so
 a later restart never resets the password; you can delete `PLATFORM_OWNER_PASSWORD` from
 `.env.production` after the first login. The platform owner then creates the organisation (trust)
 and its Super Admin from the app.

@@ -33,6 +33,8 @@ function assertSafeForProduction(): void {
     problems.push('THROTTLE_DISABLED must not be set (it switches off all rate limits)');
   if (!process.env.CORS_ORIGINS?.trim())
     problems.push('CORS_ORIGINS must list the website address(es) allowed to call this API');
+  if (!/^[0-9a-f]{64}$/i.test(process.env.PLATFORM_OWNER_LOGIN_KEY ?? ''))
+    problems.push('PLATFORM_OWNER_LOGIN_KEY must be 64 hex characters (openssl rand -hex 32)');
   if (problems.length) {
     throw new Error(`Refusing to start in production:\n  - ${problems.join('\n  - ')}`);
   }
